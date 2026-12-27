@@ -1,0 +1,60 @@
+# Материалы Apex Sprint
+
+## Кузова V12, RS и LM
+
+Автор трёх моделей — [vinish.dev](https://vinish.dev/free-3d-models/). Оригиналы из [каталога спортивных машин](https://vinish.dev/free-3d-models/sports-cars) и адаптированная геометрия в `src/coupes-data.js` доступны на условиях [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+
+| В гараже | Оригинал в формате GLB |
+|---|---|
+| V12 | [V12 Grand Coupe](https://vinish-models.pages.dev/sports-cars/v12-grand-coupe.glb) |
+| RS | [Widebody Drift Coupe](https://vinish-models.pages.dev/sports-cars/widebody-drift-coupe.glb) |
+| LM | [Hypercar](https://vinish-models.pages.dev/sports-cars/hypercar.glb) |
+
+Для спринта изменены масштаб, ориентация и ширина колеи. Координаты и нормали упакованы. Заводские номера убраны. Колёса размещаются на подвижных ступицах, штатное антикрыло RS отделено от кузова. Материалы, цветовые схемы, разметка ливрей, номера, надписи на шинах и стекле, накладки на пороги, передние сплиттеры и антикрылья V12 и LM подготовлены для игры.
+
+Чтобы повторить преобразование, положите три исходных файла с сохранением имён в один каталог и укажите его из корня проекта.
+
+```sh
+node night-sprint/tools/coupes.mjs /path/to/sports-cars
+```
+
+## Кузов GTX
+
+За основу взята геометрия [Car Concept](https://github.com/KhronosGroup/glTF-Sample-Assets/tree/main/Models/CarConcept), автор Eric Chadwick, Darmstadt Graphics Group GmbH, 2024. Лицензия на эту геометрию — [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). [Условия исходной модели](https://github.com/KhronosGroup/glTF-Sample-Assets/blob/main/Models/CarConcept/LICENSE.md) исключают логотипы и связанные товарные знаки. Базовая модель [Concept Car 004](https://sketchfab.com/3d-models/free-concept-car-004-public-domain-cc0-4cba124633eb494eadc3bb0c4660ad7e) создана Unity Fan и опубликована под CC0. Eric Chadwick подготовил оптимизированную версию для glTF.
+
+В Apex Sprint сохранены только выбранные сетки. Изменены масштаб и ориентация, удалены исходные изображения, логотипы, эмблема, табличка, дворники и три копии колеса. Координаты и нормали упакованы. Код игры создаёт материалы, ливреи, номера, антикрыло и диффузор, ставит колёса на четыре ступицы и управляет ими. Адаптированная геометрия в src/concept-data.js распространяется на условиях CC BY 4.0. Модель предоставляется без гарантий.
+
+Для воспроизведения конвертации скачайте [исходный GLB](https://raw.githubusercontent.com/KhronosGroup/glTF-Sample-Assets/main/Models/CarConcept/glTF-Binary/CarConcept.glb) и выполните из корня проекта следующую команду.
+
+```sh
+node night-sprint/tools/concept.mjs /path/to/CarConcept.glb
+```
+
+Конвертация нужна только для обновления геометрии. При игре сеть не используется.
+
+## Гонщики
+
+Геометрия и базовые текстуры [Mint](https://mint.gg/free-3d-models/collection/racing) доступны на условиях [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/).
+
+| Модель | Файл GLB |
+|---|---|
+| [Руки скрещены](https://mint.gg/free-3d-models/formula-racing-driver) | formula-racing-driver.glb |
+| [Свободная стойка](https://mint.gg/free-3d-models/motorcycle-racer-character) | motorcycle-racer-character.glb |
+| [Шлем в руке](https://mint.gg/free-3d-models/race-car-driver-character) | race-car-driver-character.glb |
+| [Шлем](https://mint.gg/free-3d-models/black-motorcycle-helmet) | black-motorcycle-helmet.glb |
+| [Лицо Грома](https://mint.gg/free-3d-models/middle-eastern-man-head) | middle-eastern-man-head.glb |
+| [Лицо Кометы](https://mint.gg/free-3d-models/european-man-head) | european-man-head.glb |
+| [Лицо Молнии](https://mint.gg/free-3d-models/african-man-head) | african-man-head.glb |
+
+Для игры изменены масштаб и посадка, отделены головы и шлемы, адаптированы воротники, материалы и анимация. Личные номера, имена и рисунки костюмов и шлемов игра наносит на модели при примерке. Геометрия и выбранные текстуры упакованы в `src/pilots-data.js`. Для пересборки скачайте семь оригиналов в один каталог с указанными именами и выполните команду из корня проекта.
+
+```sh
+node night-sprint/tools/pilots.mjs /path/to/mint
+```
+
+## Остальные ресурсы
+
+- Окружение, графика интерфейса и звуковые эффекты созданы для спринта. Трасса представляет собой укороченную авторскую интерпретацию Северной петли Нюрбургринга.
+- Three.js r170 и BufferGeometryUtils — [MIT](../vendor/THREE_LICENSE).
+- Exo 2 — [SIL OFL 1.1](fonts/exo-2-OFL.txt).
+- Golos Text — [SIL OFL 1.1](fonts/golos-text-OFL.txt).
