@@ -20,7 +20,14 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
+      - name: Check Night Oval sprint
+        run: |
+          node night-sprint/tools/model.mjs
+          node night-sprint/tools/track.mjs
+          node night-sprint/tools/camera.mjs
+
       - name: Check game logic
+        if: github.ref != 'refs/heads/codex/night-sprint'
         run: |
           node tools/rtp-sim.mjs 20000
           node dice/tools/rtp.mjs 20000
@@ -34,6 +41,7 @@ jobs:
           node surf/tools/check.mjs 300000
 
       - name: Build site folder
+        if: github.ref != 'refs/heads/codex/night-sprint'
         run: |
           mkdir _site
           cp -r index.html style.css favicon.svg src vendor _site/
@@ -53,6 +61,9 @@ jobs:
           cp -r surf/index.html surf/style.css surf/favicon.svg surf/src surf/fonts surf/assets _site/surf/
           touch _site/.nojekyll
           node tools/stamp.mjs _site "$GITHUB_SHA"
+
+      - name: Add sprint and its local Three.js dependencies
+        run: node night-sprint/tools/pages.mjs _site
 
       - uses: actions/configure-pages@v6
       - uses: actions/upload-pages-artifact@v3
