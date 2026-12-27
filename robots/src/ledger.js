@@ -3,15 +3,15 @@ import {ROSTER} from './roster.js';
 // Fraction of wins for the first index vs each larger one.
 // Rebuild with node robots/tools/balance.mjs 2500 13501 after physics changes.
 const chances=[
-  [0.452, 0.4016, 0.4332, 0.5948, 0.4448, 0.3944, 0.4804, 0.496, 0.3796], // Берсерк
-  [0.3564, 0.5684, 0.62, 0.5372, 0.588, 0.5868, 0.5236, 0.4744], // Тесла
-  [0.6404, 0.7308, 0.566, 0.5936, 0.6896, 0.6552, 0.5372], // Пиранья
-  [0.6288, 0.4516, 0.526, 0.4964, 0.466, 0.47], // Вулкан
-  [0.3452, 0.3892, 0.3576, 0.3532, 0.3276], // Носорог
-  [0.5344, 0.5352, 0.5568, 0.414], // Крот
-  [0.4772, 0.5144, 0.4604], // Титан
-  [0.442, 0.466], // Буран
-  [0.422], // Скорпион
+  [0.4452, 0.3284, 0.4008, 0.462, 0.4776, 0.5476, 0.438, 0.5636, 0.4], // Берсерк
+  [0.3968, 0.494, 0.6084, 0.5232, 0.6096, 0.516, 0.6352, 0.468], // Тесла
+  [0.5784, 0.688, 0.6168, 0.706, 0.5872, 0.7184, 0.5432], // Пиранья
+  [0.562, 0.5532, 0.6432, 0.5088, 0.6104, 0.5004], // Вулкан
+  [0.5032, 0.592, 0.4496, 0.4964, 0.366], // Носорог
+  [0.6112, 0.448, 0.5756, 0.4056], // Крот
+  [0.3636, 0.5412, 0.3804], // Титан
+  [0.6068, 0.446], // Буран
+  [0.3608], // Скорпион
   [], // Фантом
 ];
 export function quote(a,b){
@@ -25,7 +25,7 @@ export const canPlay=(state,stake)=>!state.pending&&Number.isInteger(stake)&&sta
 export function begin(state,left,right,stake,seed){
   if(!canPlay(state,stake))throw Error('Invalid stake or pending round');
   const odds=quote(left,right),serial=state.serial+1;
-  return {...state,balance:state.balance-stake*100,serial,pending:{serial,left,right,seed,odds,stake}};
+  return {...state,balance:state.balance-stake*100,serial,pending:{serial,left,right,seed,odds,stake,hazards:true}};
 }
 export function settle(state,serial,winner){
   if(state.pending?.serial!==serial||![0,1].includes(winner))throw Error('Unknown or closed round');

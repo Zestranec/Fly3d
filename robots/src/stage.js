@@ -3,6 +3,7 @@ import {RoomEnvironment} from '../../vendor/addons/environments/RoomEnvironment.
 import {debris} from './debris.js';
 import {robot} from './robot.js';
 import {arena} from './arena.js';
+import {machines} from './machines.js';
 import {ROSTER,random} from './roster.js';
 import {texture,mesh,attach} from './parts.js';
 import {HZ,START} from './combat.js';
@@ -39,7 +40,7 @@ export function createStage(canvas,overlay,thumbnails){
   }
   scene.background=new T.Color(0x060713);
   scene.fog=new T.FogExp2(0x0b1021,.034);
-  const walls=arena(scene),fragments=debris(scene);
+  const walls=arena(scene),fragments=debris(scene),traps=machines(scene);
   const shadow=texture(128,128,c=>{
     const g=c.createRadialGradient(64,64,0,64,64,64);
     g.addColorStop(0,'#000');g.addColorStop(.57,'#000f');g.addColorStop(.81,'#0008');g.addColorStop(1,'#0000');
@@ -144,10 +145,10 @@ export function createStage(canvas,overlay,thumbnails){
     const landscape=aspect>1;
     const span=Math.max(12.55,5.08*aspect);
     const previewHeight=span/aspect;
-    const duelWidth=Math.max(8.13,sep+5.31,aspect*(6.55+.76*Math.max(0,depth-1.37)+lift*.71));
+    const duelWidth=Math.max(9.25,sep+5.8,aspect*(7.21+.76*Math.max(0,depth-1.37)+lift*.71));
     const startTilt=.197+.012*Math.sin(motion*.32);
     const overhead=ease((depth/Math.max(1,sep)-.54)*2.3);
-    const tilt=mix(startTilt,.58+.082*Math.sin(time*.7)+.18*ease((1.18-aspect)/.6)
+    const tilt=mix(startTilt,.652+.082*Math.sin(time*.7)+.18*ease((1.18-aspect)/.6)
       +.205*overhead*(1-ease((end+.22)/.95))-.113*ease((end+.49)/.72),intro);
     const zoom=mix(previewHeight,duelWidth/aspect*(1-.073*ease((end+.76)/.72)),intro);
     const distance=mix(13.18,13.43,intro);
@@ -171,6 +172,7 @@ export function createStage(canvas,overlay,thumbnails){
     camera.aspect=aspect;camera.fov=2*Math.atan(zoom/(distance*2))*180/Math.PI;
     camera.lookAt(target);camera.updateProjectionMatrix();
     fragments(pair,fight,time);
+    traps(fight,time,camera);
     walls(camera);renderer.render(scene,camera);
     ctx.clearRect(0,0,w,h);
     effects({ctx,w,h,scale:active?w/duelWidth:scale,point,events,f,pair,time,now:motion,active});
@@ -256,7 +258,7 @@ function effects({ctx:c,w,h,scale:s,point,events,f,pair,time,now,active}){
     }
     const contact=e.type==='land'||e.type==='wall';
     if(e.type!=='hit'&&!contact)continue;
-    const p=contact?point(i,-.23,.25,0):point(i,.655,1.13,.14);
+    const p=contact?point(i,-.23,.25,0):e.trap!=null?point(i,0,kind==='press'?1.21:.26,0):point(i,.655,1.13,.14);
     if(dt<.72){
       const sparks=random(1234+Math.floor(e.t*100));
       const size=s*(e.ko?2.45:contact?e.heavy?1:.58:e.crit?1.53:1);
@@ -286,7 +288,9 @@ function effects({ctx:c,w,h,scale:s,point,events,f,pair,time,now,active}){
     const [x,y]=point(e.side,.21,.71,.24);
     c.save();c.globalAlpha=clamp((.83-d)/.28);
     c.font='italic 900 '+Math.min(50,Math.max(23,s*(e.crit?.51:.365)))+'px Russo, Arial';
-    c.textAlign='center';c.shadowColor='#080819';c.shadowBlur=7;c.fillStyle=e.crit?'#ffb33f':'#fff';
-    c.fillText('−'+e.amount,x+s*.56,Math.max(h*.2,y-(1.14+d*1.27)*s));c.restore();
+    c.textAlign='center';c.shadowColor='#080819';c.shadowBlur=7;c.fillStyle=e.trap!=null?'#ffc039':e.crit?'#ffb33f':'#fff';
+    const trap=e.trap!=null;
+    const dx=trap?-.73:.56;
+    c.fillText('−'+e.amount,x+s*dx,Math.max(h*.2,y-((trap?.71:1.14)+d*1.27)*s));c.restore();
   }
 }

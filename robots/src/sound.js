@@ -40,6 +40,18 @@ export class Sound {
     };
     if(type==='click'){sweep(940,320,.085,.29);sweep(1200,330,.058,.5,'noise')}
     if(type==='start'){sweep(410,110,.48,.25,'triangle');sweep(122,43,.71,.83);sweep(4000,400,.54,.42,'noise')}
+    if(type==='arm'){
+      sweep(810,810,.092,.073,'triangle');sweep(1080,1080,.092,.084,'triangle',.1);
+    }
+    if(type==='activate'){
+      if(kind==='floorSaw'){
+        sweep(260,960,.37,.11,'sawtooth');sweep(8300,3200,.84,.29,'noise');
+      }else if(kind==='jet'){
+        sweep(115,43,.48,.42);sweep(2600,530,.95,.81,'noise');
+      }else if(kind==='press'){
+        sweep(85,33,.56,.91);sweep(5700,244,.29,.88,'noise');sweep(694,555,.53,.26,'triangle');
+      }
+    }
     if(type==='wind')sweep(120,390,.21,.08,'sawtooth');
     if(type==='attack'){
       if(kind==='arc'||kind==='gun'||kind==='ice'){

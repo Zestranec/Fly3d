@@ -235,6 +235,7 @@ dialog::backdrop{background:#010309bb;backdrop-filter:blur(4px)}
 .side{position:relative}
 .side small{position:absolute;top:calc(100% + 6px);left:0;padding:4px 9px;border-left:3px solid var(--accent);border-radius:1px 5px 5px 1px;background:#070a10d9;text-transform:uppercase;letter-spacing:.08em;font-size:clamp(10px,1vw,15px);font-weight:750}
 .side.enemy small{left:auto;right:0;border-left:none;border-right:3px solid var(--accent);border-radius:5px 1px 1px 5px}
+.side small.danger{color:#ffd05c;border-color:#ffb118;background:#1c0d04ed}
 .side small:empty{display:none}
 @media(min-width:801px) and (max-height:850px){.fighter{margin-top:4cqh}}
 @media(max-width:800px) and (min-height:541px){

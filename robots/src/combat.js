@@ -1,4 +1,5 @@
 import {World, Body, Plane, Sphere, Vec3} from '../../vendor/cannon-es.js';
+import {HAZARDS,touches} from './hazards.js';
 import {ROSTER, random} from './roster.js';
 
 // Horizontal rigid bodies. The octagonal wall planes match the fence in arena.js.
@@ -26,10 +27,11 @@ function fighter(world,index,side,rng){
   return {bot,body,side,hp:100,angle:side?-Math.PI+.58:-.58,
     stun:0,frost:0,run:0,wind:0,holes:0,charge:.36+rng()*.55,
     air:null,dash:0,dashReady:0,wall:0,land:0,flipReady:0,
+    shoved:null,trapReady:0,
     turn:rng()<.5?-1:1,strafe:0,style:.82+rng()*.37};
 }
 
-export function simulate(left,right,seed,record=true){
+export function simulate(left,right,seed,record=true,hazards=true){
   if(!ROSTER[left]||!ROSTER[right]||left===right) throw Error('Invalid matchup');
   const rng=random(seed),world=arena();
   const bots=[fighter(world,left,0,rng),fighter(world,right,1,rng)];
@@ -77,10 +79,72 @@ export function simulate(left,right,seed,record=true){
     })));
   }
 
-  function damage(t,b,value,kind,crit=false){
+  function damage(t,b,value,kind,crit=false,source){
     const amount=Math.min(b.hp,Math.max(1,Math.round(value)));
     b.hp-=amount;
-    event(t,'hit',b.side,{amount,kind,crit,ko:!b.hp});
+    event(t,'hit',b.side,{amount,kind,crit,ko:!b.hp,...source});
+  }
+  const traps=hazards?HAZARDS.map((h,index)=>({h,index,at:-10,ready:0,spent:[0,0]})):[];
+  function arm(t,s){
+    if(t<s.ready)return;
+    const {h}=s;
+    s.at=Math.round((t+h.warn)*HZ)/HZ;
+    s.off=Math.round((s.at+h.active)*HZ)/HZ;
+    s.ready=Math.round((s.off+h.rest)*HZ)/HZ;
+    s.spent.fill(0);
+    event(t,'arm',null,{trap:s.index,kind:h.kind});
+  }
+  // Prefer a station behind the opponent. A glancing hit can redirect
+  // momentum a little, but cannot pull a target around a corner.
+  function aim(t,p,x,z){
+    let best=null,score=0;
+    for(const s of traps){
+      const {h}=s;
+      if(t<s.ready&&t+.35>s.off)continue;
+      const dx=h.x-p.x,dz=h.z-p.z,ds=dx*dx+dz*dz;
+      if(ds<.49||ds>18.49)continue;
+      const d=Math.sqrt(ds),dot=(dx*x+dz*z)/d;
+      if(dot<.58)continue;
+      const rank=dot-.048*Math.abs(d-2.7)+(h.kind==='press'?.085:0);
+      if(rank>score){best={s,d,x:dx/d,z:dz/d};score=rank}
+    }
+    return best;
+  }
+  function trigger(t,first){
+    for(const s of traps){
+      const {h,at,index}=s;
+      if(t>=s.ready){
+        for(const b of bots){
+          const p=b.body.position;
+          if((p.x-h.x)**2+(p.z-h.z)**2<=h.trigger**2){arm(t,s);break}
+        }
+        continue;
+      }
+      if(t<at||t>=s.off)continue;
+      if(t===at)event(t,'activate',null,{trap:index,kind:h.kind});
+      for(let j=0;j<2;j++){
+        const side=first^j,b=bots[side],p=b.body.position;
+        if(t<s.spent[side]||t<b.trapReady||!touches(h,p)||pose(b,t).rise>h.height)continue;
+        const hammer=h.kind==='press',fire=h.kind==='jet';
+        s.spent[side]=fire?t+.45:s.ready;
+        b.trapReady=t+.4;
+        const pushed=b.shoved?.trap===index&&t-b.shoved.t<1.12;
+        damage(t,b,h.damage,h.kind,hammer,{trap:index,pushedBy:pushed?1-side:null});
+        b.shoved=null;
+        if(!b.hp)return;
+        if(!fire){
+          b.body.force.setZero();
+          b.body.velocity.scale(.21,b.body.velocity);
+          // The mallet throws the victim back into the ring. A blade
+          // catches the underside and kicks it up off the slot.
+          const dir=hammer?-Math.sign(h.x):Math.sign(h.z);
+          b.body.applyImpulse(hammer?new Vec3(dir*9,0,0):new Vec3(dir*2,0,-dir*6));
+          b.stun=t+(hammer?.58:.22);
+          b.wind=b.dash=0;
+          if(hammer||t>=b.land)launch(t,b,hammer);
+        }
+      }
+    }
   }
   function strike(t,b,e,d,x,z){
     const {id,power,reach,cool}=b.bot;
@@ -115,7 +179,19 @@ export function simulate(left,right,seed,record=true){
       e.body.force.setZero();
       e.body.velocity.scale(.23,e.body.velocity);
     }
-    e.body.applyImpulse(new Vec3(x*force,0,z*force));
+    const line=hazards&&(id!=='claw'||flip)&&d<=3.35&&aim(t,e.body.position,x,z);
+    if(line){
+      const {s,d:gap}=line;
+      arm(t,s);
+      const dx=x*.32+line.x*.68,dz=z*.32+line.z*.68;
+      const impulse=Math.max(force*.72,gap*(flip?1.84:2.82)*e.bot.mass)/Math.hypot(dx,dz);
+      e.body.force.setZero();
+      e.body.velocity.scale(.16,e.body.velocity);
+      e.body.applyImpulse(new Vec3(dx*impulse,0,dz*impulse));
+      e.stun=Math.max(e.stun,t+.31);
+      e.shoved={t,trap:s.index};
+      event(t,'shove',b.side,{trap:s.index});
+    }else e.body.applyImpulse(new Vec3(x*force,0,z*force));
     const recoil=id==='gun'?8:id==='claw'?1:3.85;
     b.body.applyImpulse(new Vec3(-x*recoil,0,-z*recoil));
     b.dash=0;
@@ -160,6 +236,10 @@ export function simulate(left,right,seed,record=true){
       else if(b.charge>.42 && d<reach+1.25)push=.21;
       else if(b.charge<.42){slide*=.27;push=id==='ram'?2:1.55}
     }else slide=0;
+    if(hazards&&!b.wind&&b.charge<.78&&b.run<=t&&d<5.4&&d>2.42){
+      const line=aim(t,q,x,z);
+      if(line)slide=slide*.24+clamp((z*line.x-x*line.z)*1.45,-1,1);
+    }
     const pace=speed*frozen*1.35, traction=b.bot.mass*(b.land>t?2.45:b.run>t?6.7:8.1);
     b.body.force.set(((x*push-z*slide)*pace-v.x)*traction,0,((z*push+x*slide)*pace-v.z)*traction);
     if(b.wind && t>=b.wind)strike(t,b,e,d,x,z);
@@ -180,6 +260,7 @@ export function simulate(left,right,seed,record=true){
       const first=rng()<.5?0:1;
       if(bots[0].hp&&bots[1].hp)drive(t,bots[first],bots[1-first]);
       if(bots[0].hp&&bots[1].hp)drive(t,bots[1-first],bots[first]);
+      if(hazards&&bots[0].hp&&bots[1].hp)trigger(t,first);
       if(!bots[0].hp||!bots[1].hp){
         end=t;
         if(!record)break;
@@ -208,7 +289,7 @@ export function simulate(left,right,seed,record=true){
     if(end && t>=end+1.45)break;
     if(t>60)throw Error('Stalled fight '+[left,right,seed]);
   }
-  return {frames,events,end,winner:bots[0].hp?0:1,hp:bots.map(b=>b.hp)};
+  return {frames,events,hazards,end,winner:bots[0].hp?0:1,hp:bots.map(b=>b.hp)};
 }
 
 // Playback speed is independent of the solver. Keep flips legible and
@@ -216,6 +297,8 @@ export function simulate(left,right,seed,record=true){
 export function playbackRate(fight,time){
   const d=time-fight.end;
   if(d>-.08&&d<.98)return .83;
+  // Hold a successful setup long enough to see the shove connect.
+  if(fight.events.some(e=>e.pushedBy!=null&&time>=e.t-.32&&time<e.t+.23))return 1;
   const flying=fight.events.some(e=>e.type==='flip'&&e.t<=time&&time<e.t+e.duration);
   return flying?1.21:1.62;
 }

@@ -2,6 +2,7 @@ import {createStage} from './stage.js';
 import {ROSTER,roll} from './roster.js';
 import {HZ,simulate,playbackRate} from './combat.js';
 import {fresh,canPlay,quote,begin,settle,topUp} from './ledger.js';
+import {HAZARDS} from './hazards.js';
 import {Sound} from './sound.js';
 
 const $=id=>document.getElementById(id);
@@ -119,7 +120,7 @@ $('audio').onclick=()=>{
 function start(ticket,isReplay=false){
   round=ticket;replay=isReplay;
   left=round.left;right=round.right;
-  fight=simulate(left,right,ticket.seed);
+  fight=simulate(left,right,ticket.seed,true,!!ticket.hazards);
   stage.select([left,right],-10);
   time=-.66;speed=1;eventIndex=0;last=performance.now();
   changeMode('fight');
@@ -129,13 +130,19 @@ function start(ticket,isReplay=false){
   set('ticket',replay?'Повтор без ставки':'Ставка '+credits(round.stake*100)+'  ·  '+factor(round.odds));
   sound.play('start');updateHUD();
 }
+const shoveCalls={floorSaw:'На пилу!',jet:'В огонь!',press:'Под молот!'};
 function updateHUD(){
   const frames=fight.frames;
   const current=frames[Math.max(0,Math.floor(time*HZ))]||frames.at(-1);
   for(const i of [0,1]){
     const air=fight.events.findLast(e=>e.side===i&&e.type==='flip'&&e.t<=time&&e.t+e.duration>=time);
-    const status=current[i].hp===0?'':air?'Переворот':current[i].shock?'Оглушение':current[i].ice?'Заморозка':current[i].boost?'Рывок':'';
+    const hit=fight.events.findLast(e=>e.side===i&&e.type==='hit'&&e.trap!=null&&e.t<=time&&e.t>time-1);
+    const shove=fight.events.findLast(e=>e.side===i&&e.type==='shove'&&e.t<=time&&e.t>time-.6);
+    const status=hit?HAZARDS[hit.trap].name+' −'+hit.amount:current[i].hp===0?''
+      :shove?shoveCalls[HAZARDS[shove.trap].kind]:air?'Переворот'
+      :current[i].shock?'Оглушение':current[i].ice?'Заморозка':current[i].boost?'Рывок':'';
     set('status'+i,status);
+    $('status'+i).classList.toggle('danger',!!hit);
     set('hp'+i,String(current[i].hp));
     $('bar'+i).style.transform='scaleX('+current[i].hp/100+')';
   }
@@ -149,8 +156,13 @@ function finish(){
   if(!replay)save(settle(wallet,round.serial,fight.winner));
   updateHUD();changeMode('result');
   const won=fight.winner===0;
+  const ko=fight.events.findLast(e=>e.type==='hit'&&e.ko);
   set('live',replay?'Повтор':'Нокаут');
   set('status0','');set('status1','');
+  if(ko?.trap!=null){
+    set('status'+ko.side,'Нокаут · '+HAZARDS[ko.trap].name);
+    $('status'+ko.side).classList.add('danger');
+  }
   $('result').classList.toggle('won',won);
   set('outcome',(replay?'Повтор  ·  ':'')+(won?'Ваша победа':'Победа соперника'));
   set('winner',ROSTER[won?left:right].name);
@@ -198,7 +210,8 @@ $('rules').onclick=()=>dialog('Правила боя',
   '<p><b>1. Выберите робота.</b> На старте ваш боец слева. Во время боя его отмечают красная стрелка и кольцо. Кнопка со стрелками меняет соперника. Чтобы поменяться с ним местами, нажмите на его карточку.</p>'+
   '<p><b>2. Укажите ставку.</b> Можно ввести от 1 до 10 000 целых кредитов в пределах баланса. Коэффициент зависит от пары и рассчитан по пробным боям. Сумма «При победе» уже включает ставку.</p>'+
   '<p><b>3. Нажмите «В бой».</b> У каждого робота 100 единиц брони. Роботы сражаются сами. Первый, кто потеряет всю броню, проигрывает. Сильный удар может подбросить робота. Пока он кувыркается, он не может атаковать. После 17 секунд на таймере основные удары наносят двойной урон.</p>'+
-  '<p><b>4. Получите результат.</b> Если ваш боец победил, вы получаете ставку, умноженную на коэффициент. При поражении вы теряете ставку. Ускорение и пропуск не меняют исход. Повтор бесплатный.</p>'+
+  '<p><b>4. Следите за ловушками.</b> Роботы стараются вытолкнуть соперника к жёлтой метке. Она загорается перед ударом. Пила выскакивает из пола и снимает 7 единиц брони. Огонь наносит 5 урона каждые 0,45 секунды, пока робот в пламени. Молот у борта снимает 12 и отбрасывает робота в центр. В ловушку может попасть и сам атакующий.</p>'+
+  '<p><b>5. Получите результат.</b> Если ваш боец победил, вы получаете ставку, умноженную на коэффициент. При поражении вы теряете ставку. Ускорение и пропуск не меняют исход. Повтор бесплатный.</p>'+
   '<p>Демо-режим с виртуальными кредитами. Если на балансе останется меньше одного кредита, можно бесплатно добавить ещё 1 000.</p>');
 $('guide').onclick=()=>dialog('Способности',ROSTER.map((b,i)=>
   '<div class="entry"><img src="'+thumbs[i].toDataURL()+'" alt=""><div class="spec"><b>'+b.name+' · '+b.weapon+'</b><br>'+b.desc+'</div></div>').join(''));
