@@ -25,6 +25,7 @@ jobs:
           node night-sprint/tools/model.mjs
           node night-sprint/tools/track.mjs
           node night-sprint/tools/camera.mjs
+          node night-sprint/tools/dynamics.mjs
 
       - name: Check game logic
         if: github.ref != 'refs/heads/codex/night-sprint'

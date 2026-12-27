@@ -27,7 +27,7 @@
         <circle id="dot" cx="47" cy="38" r="5" fill="var(--lime)" stroke="#141925" stroke-width="2"/>
       </svg><div><b>СПРИНТ</b><small>1 круг <em>·</em> 22 сек</small></div></div>
       <div class="identity">
-        <div><label>Моя машина</label><h1><span id="number"></span> <b id="name"></b></h1></div>
+        <div><label id="identityTitle">Моя машина</label><h1><span id="number"></span> <b id="name"></b></h1></div>
         <button id="garage"><i data-icon="garage"></i>Гараж</button>
       </div>
       <div class="rotate"><i data-icon="rotate"></i>360°</div>
@@ -50,11 +50,22 @@
       </div>
       <div id="custom" hidden>
         <h2>Гараж</h2>
+        <div class="switch" id="garageTabs"></div>
+        <div id="vehicleOptions">
         <section class="fields"><div><label for="carName">Название</label><input id="carName" maxlength="12" value="Север"></div>
         <div><label for="carNo">Номер</label><input id="carNo" inputmode="numeric" maxlength="2" value="21"></div></section>
         <section><label>Цвет кузова</label><div id="paints"></div></section>
         <section><label>Диски</label><div class="switch" id="rims"></div></section>
         <section class="extras"><label><input type="checkbox" id="wing">Спойлер</label><label><input type="checkbox" id="stripe">Ливрея</label></section>
+        </div>
+        <div id="driverOptions" hidden>
+          <div class="switch" id="team"></div>
+          <section><label>Комбинезон</label><div class="palette" id="suit"></div></section>
+          <section><label>Шлем</label><div class="palette" id="shell"></div></section>
+          <section><label>Визор</label><div class="palette" id="visor"></div></section>
+          <section><label>Рисунок костюма</label><div class="switch" id="pattern"></div></section>
+          <section><label>Поза</label><div class="switch" id="pose"></div></section>
+        </div>
         <section class="actions"><button id="save" class="cta">Сохранить</button><button id="cancel">Отмена</button></section>
       </div>
     </section>
@@ -68,10 +79,11 @@
     <div id="marker" hidden>ВЫ</div>
     <div id="lights" hidden><b></b><b></b><b></b></div>
     <div class="telemetry">
-      <div id="mySpeed"></div>
-      <div><label id="myLabel"></label><strong id="myGoal"></strong></div>
-      <div class="progress"><div id="distance"></div></div>
+      <svg id="map" viewBox="-219 -128 438 256" role="img" aria-label="Положение машин на трассе"></svg>
+      <div class="forecast"><label id="myLabel"></label><strong id="myGoal"></strong></div>
+      <svg id="gauge" viewBox="0 0 264 264" role="img" aria-label="Спидометр и передача"></svg>
     </div>
+    <div id="cinema" hidden><div id="incident"></div></div>
     <div id="lost" hidden><b>Прогноз не сбылся</b><button id="skip" class="cta">К итогу</button><button id="watch">Досмотреть</button></div>
     <button id="stopReplay" hidden>Закрыть повтор</button>
   </section>
@@ -93,7 +105,7 @@
     <p>Гром резко стартует и поздно тормозит на сухой трассе. Комета надёжнее в дождь. Молния бережёт скорость для финальной атаки и лучше всех едет на подсыхающей трассе.</p>
     <p>Выбор пилота, трассы и настройки гаража бесплатны. Шанс учитывает риск схода. Выплата включает ставку. Рядом с выплатой указан чистый выигрыш. В случае проигрыша теряется только ставка.</p>
     <p>Стартовый баланс — 1 000 виртуальных кредитов. Пополнения и вывода нет. В бесплатном заезде и повторе баланс не меняется. Результат определяется при старте. Пропуск показа его не меняет.</p>
-    <small>Night Oval · Sprint 1.0 &nbsp; / &nbsp; Three.js r170</small>
+    <small>Night Oval · Sprint 1.1 &nbsp; / &nbsp; Three.js r170</small>
   </dialog>
   <div id="notice" role="alert" hidden></div>
   <div id="loading">NIGHT OVAL</div>

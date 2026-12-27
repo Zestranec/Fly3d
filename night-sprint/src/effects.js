@@ -35,6 +35,11 @@ export function effects(scene) {
   rain.frustumCulled=false;scene.add(rain);
   const skidGroup=new T.Group();scene.add(skidGroup);
   const rubber=basic(0x040411,{transparent:true,opacity:.57,depthWrite:false});
+  const streaks=new T.BufferGeometry();
+  const ends=new T.BufferAttribute(new Float32Array(82*6),3);
+  streaks.setAttribute('position',ends);
+  const debris=new T.LineSegments(streaks,new T.LineBasicMaterial({color:0xffbc41,transparent:true,blending:T.AdditiveBlending}));
+  debris.frustumCulled=false;scene.add(debris);
   let n;
   function puff(x,y,z,d,r,g,b,a) {
     pos.setXYZ(n,x,y,z);rgba.setXYZW(n,r,g,b,a);size.setX(n,d);n++;
@@ -43,9 +48,9 @@ export function effects(scene) {
     prepare(plan) {
       for(const m of [...skidGroup.children]){m.geometry.dispose();skidGroup.remove(m)}
       for(const c of plan.cars) {
-        const start=c.crash??(c.error?9.8:null);
+        const start=c.impact && c.slot===1?c.impact:c.crash??(c.error?9.8:null);
         if(start===null)continue;
-        const duration=c.crash?2.16:1.28;
+        const duration=c.impact && c.slot===1?2.5:c.crash?2.16:1.28;
         for(const side of [-.83,.83]) {
           const strip=grid(72,1,(u,v)=>{
             const p=pose(plan,c,start+duration*u);
@@ -72,17 +77,41 @@ export function effects(scene) {
         rainPos.needsUpdate=true;
       }
       n=0;
+      const event=plan?.impact,elapsed=t-event?.at;
+      debris.visible=elapsed>=0 && elapsed<.83;
+      if(debris.visible){
+        const driver=order.find(p=>p.i===event.victim);
+        const point=pose(plan,plan.cars[event.victim],event.at);
+        let sparks=0;
+        for(let k=0;k<82;k++) {
+          const [a,b,c,h]=samples[k];
+          const age=elapsed-.16*a;
+          if(age<0 || age>h*.55+.14)continue;
+          const vx=-(8+b*31),vz=(c-.4)*18,vy=2+h*8;
+          const x=point.x+.96+vx*age,y=.79+vy*age-9.8*age*age,z=point.z+1.07+vz*age;
+          if(y<.03)continue;
+          ends.setXYZ(sparks*2,x,y,z);
+          ends.setXYZ(sparks*2+1,x+vx*.017,y+(vy-19.6*age)*.017,z+vz*.017);
+          puff(x,y,z,.075+.115*a,1,.28,.008,.98);sparks++;
+        }
+        streaks.setDrawRange(0,sparks*2);ends.needsUpdate=true;
+        const brightness=Math.max(0,1-elapsed*4);
+        puff(driver.x+.8,.55,driver.z+1.08,1.9,1,.29,.031,brightness*.73);
+      }
       if(live)for(const p of order) {
         const spec=plan.cars[p.i];
-        const smoke=p.dt>.3 || (spec.error && t>10 && t<11.4);
-        const spark=p.dt>1.08 && p.dt<1.83 || (spec.touch>=0 && t>=9 && t<9.46);
+        const hit=event?.victim===p.i;
+        const gravel=hit && event.type==="off" && p.lane>10;
+        const smoke=hit && elapsed>.1 && elapsed<2.8 || p.dt>.3 || (spec.error && t>10 && t<11.4);
+        const spark=!hit && p.dt>1.08 && p.dt<1.83 || (spec.touch>=0 && t>=9 && t<9.46);
         if((wet && p.speed>2)||smoke)for(let k=0;k<88;k++) {
           const [a,b,c,h]=samples[k+92*p.i];
           const age=((a+t*1.96)%1+1)%1;
-          const lane=p.lane+(k%2?1:-1)*.84+(b-.5)*age*2.7;
+          const lane=p.lane+(k%2?1:-1)*.84+(b-.5)*age*2.7-(gravel?age*2.45:0);
           const {x,z}=track(p.s-4.1-age*Math.min(10,p.speed*.18),lane);
           const y=.12+age*(smoke?2.8:.94)*c;
-          if(smoke)puff(x,y,z,.54+age*2,.24,.25,.29,(1-age)*.18);
+          if(gravel)puff(x,y,z,.58+age*2.1,.42,.28,.14,(1-age)*.29);
+          else if(smoke)puff(x,y,z,.54+age*2,.24,.25,.29,(1-age)*.18);
           else puff(x,y,z,.25+age*(1.9+h),.5,.67,.91,(1-age)*.12*wet);
         }
         if(spark)for(let k=0;k<42;k++) {

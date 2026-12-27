@@ -45,6 +45,22 @@ for(const [name,engine,settings] of tests) {
     await open();
     assert.equal(await page.textContent('#name'),'Вихрь');
     assert.equal(await page.textContent('#number'),'№33');
+    const editKit=async()=>{
+      await click('#garage');await click('#garageTabs button:last-child');
+      await click('#team button:nth-child(2)');
+    };
+    await editKit();
+    await click('#shell button:nth-child(5)');await click('#visor button:nth-child(2)');
+    await click('#pattern button:last-child');await click('#suit button:last-child');
+    await click('#pose button:first-child');await shot('driver');
+    await click('#save');await visible('#selection');
+    await open();await editKit();
+    for(const [id,k] of Object.entries({suit:5,shell:4,visor:1,pattern:2,pose:0})){
+      assert.equal(await page.getAttribute('#'+id+' [aria-pressed=true]','value'),String(k));
+    }
+    await click('#shell button:first-child');await click('#cancel');await editKit();
+    assert.equal(await page.getAttribute('#shell [aria-pressed=true]','value'),'4');
+    await click('#cancel');await visible('#selection');
     await click('#weather button:nth-child(3)');await click('#goal button:nth-child(2)');
     assert.equal(await page.textContent('.pilot .odds'),'×1,64');
     await page.fill('#stake','1001');assert.ok(await page.isDisabled('#confirm'));
@@ -77,6 +93,28 @@ for(const [name,engine,settings] of tests) {
       await page.setViewportSize({width:height,height:width});await page.waitForTimeout(250);
       await shot('wide');await fit();
       await page.setViewportSize({width,height});
+    }
+    for(const kind of ['spin','off']){
+      await open('?debug&seed=2&case='+kind+'&speed=3');
+      await click('#sound');await click('#free');
+      await visible('#gauge');await visible('#map');
+      assert.equal(await page.locator('#markers .badge').count(),3);
+      assert.match(await page.textContent('#gear'),/^[1-6]$/);
+      assert.ok(Number(await page.textContent('#mySpeed'))>30);
+      const initial=await page.getAttribute('#markers g[data-car="0"]','transform');
+      await visible('#cinema');await page.waitForTimeout(410);
+      assert.notEqual(await page.getAttribute('#markers g[data-car="0"]','transform'),initial);
+      await shot(kind);
+      assert.equal(await page.evaluate(()=>sprint.current.play.plan.impact.type),kind);
+      if(kind==='off'){
+        await visible('#skip');await click('#skip');
+      }else{
+        await page.locator('#cinema').waitFor({state:'hidden'});
+        assert.ok(!await page.isVisible('#lost'));
+      }
+      await visible('#result');
+      assert.equal((await wallet()).balance,100000);
+      assert.match(await page.textContent('#place'),kind==='off'?/Сход/:/3-е место/);
     }
     await open('?debug&weather=rain&case=crash&speed=3');
     await shot('rain');await click('#confirm');

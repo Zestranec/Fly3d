@@ -15,9 +15,18 @@ for(const [w,h] of [[1440,900],[390,844],[844,390],[820,740]]) {
       const t=n/10, f=frame(plan,t);
       dir.race(plan,f,t,.1,n===-15);
       const me=f.find(p=>p.i===pilot);
-      if(me.dnf && me.dt>2.65)continue;
+      // The impact cut follows the struck driver even if the player is
+      // ahead. Check both participants at contact and the victim afterwards.
+      const collision=dir.mode===9;
+      const subject=collision?f.find(p=>p.i===plan.impact.victim):me;
+      if(!collision && me.dnf && me.dt>2.65)continue;
       dir.camera.updateMatrixWorld();
-      point.set(me.x,.66,me.z).project(dir.camera);
+      if(collision && Math.abs(t-plan.impact.at)<.12){
+        const other=f.find(p=>p.i===plan.impact.attacker);
+        point.set(other.x,.66,other.z).project(dir.camera);
+        assert.ok(Math.abs(point.x)<.95 && Math.abs(point.y)<.9 && point.z<1);
+      }
+      point.set(subject.x,.66,subject.z).project(dir.camera);
       total++;
       const x=Math.abs(point.x),y=Math.abs(point.y);
       maxX=Math.max(maxX,x);maxY=Math.max(maxY,y);

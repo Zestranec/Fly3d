@@ -3,10 +3,12 @@ import {PILOTS,TRACKS,GOALS,quote} from './model.js';
 import {newSeed} from './random.js';
 import {fixture,DRIVE} from './scenario.js';
 import {start,settle} from './ledger.js';
-import {clean,colors,gridCars} from './garage.js';
+import {clean,colors,gridCars,outfits,fabrics,shields,shades,visorNames} from './garage.js';
 import {playback} from './replay.js';
 import {store} from './storage.js';
 import {stage} from './stage.js';
+import {instruments} from './instruments.js';
+import {gearbox} from './transmission.js';
 import {Engine} from './sound.js';
 
 const $=id=>document.getElementById(id);
@@ -16,7 +18,7 @@ const money=n=>(n/100).toLocaleString('ru-RU',{minimumFractionDigits:2,maximumFr
 const signed=n=>(n>0?'+':'')+money(n);
 const pct=p=>(p*100).toFixed(2).replace('.',',')+'%';
 const qs=new URLSearchParams(location.search),debug=qs.has('debug');
-const sound=new Engine();
+const sound=new Engine(),dash=instruments();
 let timer;
 function warn(msg) {
   text('notice',msg);show('notice',true);
@@ -24,20 +26,25 @@ function warn(msg) {
 }
 const db=store(debug,warn);
 let wallet=db.read(), car=clean(wallet.car), draft, mode='setup',angle=-.799;
+let kits=outfits(wallet.kits),fitting,tab='car',selectedPilot=0;
 let weather=debug && Object.hasOwn(TRACKS,qs.get('weather'))?qs.get('weather'):'dry';
 let pilot=debug && [0,1,2].includes(+qs.get('pilot'))?+qs.get('pilot'):0;
 let goal=debug && qs.get('goal')==='top2'?'top2':'winner';
-let view, current, busy=false, anim, requested, lastTick=0;
+let view, current, busy=false, anim, requested, lastTick=0,idle;
+const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)');
 const config=()=>({weather,pilot,goal,car});
 const stake=()=>Number($('stake').value);
 
 function preview() {
+  clearTimeout(idle);
   if(requested)return;
   requested=requestAnimationFrame(()=>{
     requested=null;
     if(!view || !['setup','garage'].includes(mode))return;
     const rect=$('showcase').getBoundingClientRect();
-    view.preview(draft??car,weather,{x:rect.x,y:rect.y,width:rect.width,height:rect.height},angle);
+    const id=fitting?selectedPilot:pilot;
+    view.preview(draft??car,weather,rect,angle,id,(fitting??kits)[id],mode==='garage' && tab==='driver');
+    if(!reducedMotion.matches && !document.hidden)idle=setTimeout(preview,48);
   });
 }
 function screen(name) {
@@ -45,6 +52,7 @@ function screen(name) {
   const setup=mode==='setup'||mode==='garage',live=mode==='race'||mode==='replay';
   show('setup',setup);show('selection',mode==='setup');show('custom',mode==='garage');
   show('garage',mode!=='garage');show('live',live);show('result',mode==='result');
+  if(!setup)clearTimeout(idle);
   show('stopReplay',mode==='replay');show('help',!live);
   document.body.classList.toggle('racing',live);
   $('panel').scrollTop=0;
@@ -76,11 +84,19 @@ function ticket() {
 }
 function update() {
   const v=draft??car;
-  text('name',v.name);text('number','№'+v.number);
+  const dressing=mode==='garage' && tab==='driver';
+  text('identityTitle',dressing?'Пилот':'Моя машина');
+  text('name',dressing?PILOTS[selectedPilot].name:v.name);text('number','№'+v.number);
   $('name').style.fontSize=v.name.length>6?'0.65em':'';
   pressed('weather',weather);pressed('goal',goal);pressed('pilots',pilot);
   PILOTS.forEach((p,i)=>{
     const b=$('pilots').children[i];
+    const key=kits[i].shell+'-'+kits[i].visor;
+    if(b.dataset.kit!==key) {
+      b.dataset.kit=key;
+      b.querySelector('svg').outerHTML=helmet(i,fabrics[kits[i].shell],shields[kits[i].visor]);
+      b.style.setProperty('--color',fabrics[kits[i].shell]);
+    }
     const q=quote({weather,goal,pilot:i});
     b.querySelector('.odds').textContent='×'+money(q.odds100);
     b.querySelector('.chance').textContent=pct(q.probability);
@@ -91,10 +107,14 @@ function edit() {
   draft=clean({name:$('carName').value,number:Number($('carNo').value),
     paint:draft.paint,rims:draft.rims,wing:$('wing').checked,stripe:$('stripe').checked});
   pressed('paints',draft.paint);pressed('rims',draft.rims);
+  pressed('team',selectedPilot);pressed('garageTabs',tab);
+  for(const key of Object.keys(fitting[selectedPilot]))pressed(key,fitting[selectedPilot][key]);
+  show('driverOptions',tab==='driver');show('vehicleOptions',tab==='car');
+  $('drag').setAttribute('aria-label',tab==='driver'?'Повернуть гонщика':'Повернуть машину');
   preview();update();
 }
 function openGarage() {
-  draft={...car};
+  draft={...car};tab='car';selectedPilot=pilot;fitting=outfits(kits);angle=-.799;
   $('carName').value=car.name;$('carNo').value=car.number;
   $('wing').checked=car.wing;$('stripe').checked=car.stripe;
   screen('garage');edit();
@@ -102,10 +122,10 @@ function openGarage() {
 async function closeGarage(save) {
   if(save) {
     if(!/^[1-9]\d?$/.test($('carNo').value)||!$('carName').value.trim()) return warn('Укажите название и номер от 1 до 99');
-    try {wallet=await db.change(w=>({...w,car:draft}));car=wallet.car;}
+    try {wallet=await db.change(w=>({...w,car:draft,kits:fitting}));car=wallet.car;kits=wallet.kits;pilot=selectedPilot;}
     catch {return warn('Не удалось сохранить машину')}
   }
-  draft=null;angle=-.799;screen('setup');
+  draft=fitting=null;angle=-.799;$('drag').setAttribute('aria-label','Повернуть машину');screen('setup');
 }
 
 function bind() {
@@ -113,7 +133,7 @@ function bind() {
   buttons('weather',Object.fromEntries(Object.entries(TRACKS).map(([k,v])=>[k,icon(k)+v.label])),v=>{weather=v;update();preview()});
   buttons('goal',Object.fromEntries(Object.entries(GOALS).map(([k,v])=>[k,icon(k)+v])),v=>{goal=v;update()});
   buttons('pilots',PILOTS.map((p,i)=>helmet(i)+'<div><b class="pname">'+p.name+'</b><small>'+p.style+
-    '</small></div><div><b class="odds"></b><small class="chance"></small></div>'),v=>{pilot=+v;update()});
+    '</small></div><div><b class="odds"></b><small class="chance"></small></div>'),v=>{pilot=+v;angle=-.799;update();preview()});
   PILOTS.forEach((p,i)=>{const b=$('pilots').children[i];b.className='pilot';b.style.setProperty('--color',p.color)});
   $('stake').oninput=()=>{$('stake').value=$('stake').value.replace(/\D/g,'');ticket()};
   $('stake').onfocus=()=>$('stake').select();
@@ -128,6 +148,18 @@ function bind() {
   audio();
   $('sound').onclick=()=>{try{sound.toggle();audio()}catch{warn('Звук недоступен')}};
   $('garage').onclick=openGarage;
+  buttons('garageTabs',{car:'Машина',driver:'Гонщик'},v=>{tab=v;angle=-.799;edit()});
+  buttons('team',PILOTS.map(p=>p.name),v=>{selectedPilot=+v;edit()});
+  for(const key of ['suit','shell','visor','pattern','pose']){
+    const palette=key==='visor'?shields:fabrics;
+    const words=key==='pose'?['На поясе','Свободная']:key==='pattern'?['Шеврон','Полосы','Диагональ']:null;
+    buttons(key,words??palette.map(()=>''),v=>{fitting[selectedPilot][key]=+v;edit()});
+    if(!words)palette.forEach((c,i)=>{
+      const b=$(key).children[i];b.style.setProperty('--color',c);
+      const shade=(key==='visor'?visorNames:shades)[i];
+      b.title=shade;b.setAttribute('aria-label',shade);
+    });
+  }
   buttons('rims',['Графит','Серебро'],v=>{draft.rims=+v;edit()});
   buttons('paints',colors.map(()=>''),v=>{draft.paint=+v;edit()});
   colors.forEach((c,i)=>{
@@ -156,9 +188,9 @@ function bind() {
   addEventListener('storage',e=>{
     if(e.key!==db.key)return;
     wallet=db.read();text('balance',money(wallet.balance));
-    if(mode==='setup'){car=clean(wallet.car);update();preview()}
+    if(mode==='setup'){car=clean(wallet.car);kits=outfits(wallet.kits);update();preview()}
   });
-  document.addEventListener('visibilitychange',()=>{if(document.hidden)sound.stop()});
+  document.addEventListener('visibilitychange',()=>{if(document.hidden)sound.stop();else preview()});
 }
 
 async function launch(amount) {
@@ -183,7 +215,9 @@ function begin(round,replay=false) {
   const cfg=round.config,play=playback(round,replay);
   current={round,play,cars:gridCars(cfg),watching:false,replay,settling:false,prev:''};
   screen(replay?'replay':'race');
-  show('lost',false);
+  show('lost',false);show('cinema',false);
+  current.transmission=gearbox(play.plan);
+  dash.reset(play.plan,current.cars);
   text('lap',replay?(play.close?'ФОТО ×0,25':'ПОВТОР'):'КРУГ 1 / 1');
   text('myLabel','№'+cfg.car.number+' · '+PILOTS[cfg.pilot].name);
   text('myGoal',GOALS[cfg.goal]+' · '+(round.stake?round.stake+' кр. ×'+money(round.odds100):'Без ставки'));
@@ -215,10 +249,19 @@ function tick(now) {
   }
   if(!replay)text('lap',t>=DRIVE?'ФИНИШ':'КРУГ 1 / 1');
   text('clock',Math.max(0,Math.min(t,DRIVE)).toFixed(2).replace('.',','));
-  $('mySpeed').innerHTML=me.dnf?'Сход':me.finish?(me.rank+1)+'-е место':Math.round(me.speed*3.6)+' <span>км/ч</span>';
-  $('distance').style.transform='scaleX('+Math.min(1,Math.max(0,t/DRIVE))+')';
+  const drive=current.transmission(t,me);
+  dash.update(play.plan,order,me,drive);
+  const event=play.plan.impact, d=t-event?.at;
+  const shot=event && !play.close && d>-.34 && d<2.2;
+  show('cinema',shot);
+  if(shot) {
+    const driver=current.cars[event.victim].number;
+    text('incident',d<.26?'Контакт':(event.type==='spin'?'Разворот':'Вылет с трассы')+'  ·  №'+driver);
+    $('cinema').style.setProperty('--flash',Math.max(0,1-Math.abs(d-.035)*10)*.24);
+    if(![event.victim,event.attacker].includes(me.i) || d>.14) show('marker',false);
+  }
   show('lost',!replay&&!watching&&lost);
-  sound.play(me.speed,t,TRACKS[round.config.weather].wet);
+  sound.play(drive,t,TRACKS[round.config.weather].wet,me,d);
   anim=requestAnimationFrame(tick);
 }
 async function end() {

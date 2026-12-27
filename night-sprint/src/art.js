@@ -16,9 +16,9 @@ const paths={
 };
 export const icon=k=>'<svg aria-hidden="true" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.85" viewBox="0 0 24 24">'+paths[k]+'</svg>';
 
-export function helmet(i) {
-  const color=['#ff5124','#28b7fe','#bd75ff'][i];
-  const dark=['#92110a','#1240b5','#5714bd'][i];
+export function helmet(i,paint,visor) {
+  const color=paint||['#ff5124','#28b7fe','#bd75ff'][i];
+  const dark=paint?'#0e1726':['#92110a','#1240b5','#5714bd'][i];
   const stripes=[
     'M5 42 25 47 11 31 34 39 15 13 44 24 31 7 67 18 58 26 33 19 51 35 33 31 47 47 27 43 34 51Z',
     'M5 28 43 6 63 8 39 17 20 36 49 25 43 44 14 55 6 48 32 36 7 43Z',
@@ -27,7 +27,7 @@ export function helmet(i) {
   return `<svg class="helmet" viewBox="0 0 86 72" aria-hidden="true">
     <defs>
       <linearGradient id="shell${i}" x1=".28" x2=".6" y2="1"><stop stop-color="#fff"/><stop offset=".18" stop-color="${color}"/><stop offset=".66" stop-color="${color}"/><stop offset="1" stop-color="${dark}"/></linearGradient>
-      <linearGradient id="glass${i}" x1=".2" x2=".78" y2="1"><stop stop-color="#0b1019"/><stop offset=".35" stop-color="#233554"/><stop offset=".5" stop-color="#060811"/><stop offset=".85" stop-color="#131a26"/><stop offset="1" stop-color="#35456c"/></linearGradient>
+      <linearGradient id="glass${i}" x1=".2" x2=".78" y2="1"><stop stop-color="#0b1019"/><stop offset=".35" stop-color="${visor||'#233554'}"/><stop offset=".5" stop-color="#060811"/><stop offset=".85" stop-color="#131a26"/><stop offset="1" stop-color="#35456c"/></linearGradient>
     </defs>
     <path d="M11 53Q-1 22 21 9 39-2 61 9 73 14 77 30L80 57 74 64 25 61Z" fill="#060911" stroke="#525762"/>
     <path d="M12 51Q2 21 24 10 47-2 66 15L74 25 67 38 79 48 79 56 70 60 41 55 24 57Z" fill="url(#shell${i})"/>

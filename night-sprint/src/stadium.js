@@ -1,6 +1,6 @@
 import * as T from 'three';
 import {basic,mesh,box,beam,grid,batch,texture,radial} from './geometry.js';
-import {track,LAP} from './physics.js';
+import {track,LAP,runoff} from './physics.js';
 import {random} from './random.js';
 
 const PI=Math.PI;
@@ -51,7 +51,8 @@ function skyline(group,next) {
 function band(group,mat,from,to,n,start=0,end=LAP) {
   const g=grid(Math.ceil((end-start)/3),1,(u,v)=>{
     const [lane,y]=v===0?from:to;
-    const {x,z}=track(start+u*(end-start),lane);
+    const s=start+u*(end-start);
+    const {x,z}=track(s,lane+(lane>8 && lane<10 ? runoff(s):0));
     return [x,y,z,u*n,v];
   });
   if(mat.map) mat.map.wrapS=T.RepeatWrapping;
@@ -93,7 +94,7 @@ function stand(group,next) {
   });
   const seating=basic(0xffffff,{map:crowd}),trim=basic(0x435277),concrete=basic(0x131b30), lamps=basic(0xd0eeff);
   for(let i=0;i<2;i++) {
-    const start=28+i*LAP/2,end=start+LAP*.36;
+    const start=(i===1?73:28)+i*LAP/2,end=start+LAP*.36;
     band(group,seating,[17,1.4],[32,9],4,start,end);
     band(group,concrete,[16,0],[17,1.4],1,start,end);
     band(group,concrete,[32,8.8],[34,12],1,start,end);
@@ -147,7 +148,7 @@ export function stadium(scene,world) {
       band(buildings,fence,[a,1.2],[a,3.75],210);
       band(buildings,pole,[a,3.75],[a,3.8],1);
       for(let i=0;i<170;i++){
-        const p=track(i*LAP/170,9.12);
+        const s=i*LAP/170,p=track(s,9.12+runoff(s));
         box(buildings,pole,p.x,2.4,p.z,.072,2.78,.072);
       }
     }
@@ -156,7 +157,7 @@ export function stadium(scene,world) {
   const bloom=new T.SpriteMaterial({map:glow,transparent:true,opacity:.76,depthWrite:false,blending:T.AdditiveBlending,color:0x97c7ff});
   for(let i=0;i<22;i++) {
     const s=i*LAP/22-18;
-    const p=track(s,14.4),h=10.4;
+    const p=track(s,14.4+runoff(s)),h=10.4;
     box(buildings,pole,p.x,h*.5,p.z,.205,h,.205);
     const lights=new T.Group();
     lights.position.set(p.x,h,p.z);lights.rotation.y=p.yaw;
@@ -216,13 +217,19 @@ export function road(scene,reflection) {
         float mark=max(1.-smoothstep(.04,.08,abs(abs(z)-7.62)),
           max((1.-smoothstep(.04,.067,abs(grid-2.85)))*step(lane,1.28),
             (1.-smoothstep(.04,.067,abs(lane-1.24)))*step(2.07,grid)*step(grid,2.85))*step(abs(z),5.));
+        if(z>9.) {
+          float rumble=step(.49,fract(.23*x-.16*z));
+          color=mix(vec3(.08,.095,.135),vec3(.29,.33,.41),rumble*.83);
+          if(z>11.4) color=vec3(.235,.157,.096)*(1.+n*1.52+n2*.4+patches*.5);
+          w*=.1;
+        }
         if(min(x,${LAP.toFixed(5)}-x)>25. && abs(z)<7.2) {
           mark=(1.-smoothstep(.028,.06,abs(abs(z)-6.25)))*step(grid,1.3)*.65;
           float rubber=1.-smoothstep(.06,.22,abs(abs(z+1.6*cos(x*.01552))-.84));
           color*=1.-.24*rubber;
         }
         color=mix(color,vec3(.52,.61,.72)*(.69+.5*n),mark*.73);
-        if(abs(z)>8.) color=mod(floor(x/2.),2.)<.5 ? vec3(.76,.88,.93):vec3(.23,.37,.012);
+        if(abs(z)>8. && z<=9.) color=mod(floor(x/2.),2.)<.5 ? vec3(.76,.88,.93):vec3(.23,.37,.012);
         if(min(x,${LAP.toFixed(5)}-x)<.66) color=vec3(mod(floor(x/.33)+floor(z/.33),2.)*.75+.026);
         vec2 offset=vec2(n*.013,n*.044+n2*.047)*mix(1.,.51,w);
         vec3 reflected=texture2D(mirror,clamp(uv+offset,vec2(.001),vec2(.999))).rgb;
@@ -234,7 +241,7 @@ export function road(scene,reflection) {
       }`
   });
   const asphalt=mesh(scene,grid(480,1,(u,v)=>{
-    const z=(v-.5)*23, p=track(u*LAP,z);
+    const z=v?11.5+runoff(u*LAP):-11.5, p=track(u*LAP,z);
     return [p.x,0,p.z,u*LAP,z];
   }),mat);
   const base=mesh(scene,new T.PlaneGeometry(1040,1040),basic(0x101927),0,-.045,0);
