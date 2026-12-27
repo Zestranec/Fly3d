@@ -39,6 +39,8 @@ export function daylight(scene) {
           ridge+=.008*noise(axis*118.);
           sky=mix(sky,mix(vec3(.27,.42,.49),vec3(.061,.144,.139),fi*.47),1.-smoothstep(ridge-.003,ridge+.002,n.y));
         }
+        // The base terrain disappears into the same haze as the foothills.
+        sky=mix(sky,vec3(.546,.651,.730),1.-smoothstep(-.018,.055,n.y));
         gl_FragColor=vec4(sky,1.);
         #include <colorspace_fragment>
       }`
@@ -104,6 +106,16 @@ function treeMap(seed,broad) {
 // silhouette, tint and orientation. Keep the gravel trap and pit lane clear.
 export function forest(world,next) {
   const lanes=Array.from({length:Math.ceil(LAP/2)},(_,i)=>track(i*2));
+  function terrain(x,z){
+    let dist=Infinity,y=0,clearance=0;
+    for(let i=0;i<lanes.length;i+=2){
+      const p=lanes[i],d=(p.x-x)**2+(p.z-z)**2;
+      if(d<dist){dist=d;y=p.y;clearance=i}
+    }
+    const bank=Math.min(1,Math.max(0,(Math.sqrt(dist)-15-runoff(clearance*2))/18));
+    const hills=4+3.1*Math.sin(.049*x)*Math.cos(.051*z)+1.2*Math.sin(.12*z+.09*x);
+    return y*(1-bank)+hills*bank-2;
+  }
   for(let kind=0;kind<4;kind++) {
     const broad=kind===2;
     const mat=basic(0xffffff,{map:treeMap(831+kind,broad),alphaTest:.47});
@@ -117,7 +129,7 @@ export function forest(world,next) {
       const p=track(s,side*(distance+(side>0?runoff(s):0)));
       if(lanes.some((q,index)=>(q.x-p.x)**2+(q.z-p.z)**2<(14+runoff(index*2))**2))continue;
       const k=next()*.39+.65,H=(broad?9:10)+next()*9;
-      obj.position.set(p.x,p.y-2.55+Math.sin(p.x*.047)*2.1,p.z);
+      obj.position.set(p.x,terrain(p.x,p.z)-.67,p.z);
       obj.scale.set(H*(broad?.72:.45),H,1);obj.rotation.y=next()*Math.PI;
       for(let j=0;j<2;j++){
         obj.rotation.y+=Math.PI/2;obj.updateMatrix();
@@ -134,6 +146,11 @@ export function forest(world,next) {
     }
   });
   grass.wrapS=grass.wrapT=T.RepeatWrapping;
+  const hills=grid(150,150,(u,v)=>{
+    const x=(u-.5)*500,z=(v-.5)*500;
+    return [x,terrain(x,z),z,x/7,z/7];
+  });
+  const floor=mesh(world,hills,basic(0x9ca493,{map:grass}));
   for(const sign of [-1,1]) {
     const g=grid(900,9,(u,v)=>{
       const s=u*LAP;
@@ -144,4 +161,5 @@ export function forest(world,next) {
     });
     mesh(world,g,basic(0xf0f0d7,{map:grass}));
   }
+  return floor;
 }

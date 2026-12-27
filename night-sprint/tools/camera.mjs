@@ -18,8 +18,10 @@ for(const [w,h] of [[1440,900],[390,844],[844,390],[820,740]]) {
       // The impact cut follows the struck driver even if the player is
       // ahead. Check both participants at contact and the victim afterwards.
       const collision=dir.mode===9;
-      const subject=collision?f.find(p=>p.i===plan.impact.victim):me;
-      if(!collision && me.dnf && me.dt>2.65)continue;
+      const handoff=me.dnf && me.dt>2.65;
+      const subject=collision ? f.find(p=>p.i===plan.impact.victim)
+        : handoff ? f.find(p=>p.i===dir.anchor) : me;
+      if(handoff)assert.ok(subject.i!==pilot && (!subject.dnf || subject.dt<=2.65));
       dir.camera.updateMatrixWorld();
       if(collision && Math.abs(t-plan.impact.at)<.12){
         const other=f.find(p=>p.i===plan.impact.attacker);

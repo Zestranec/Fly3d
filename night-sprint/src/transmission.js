@@ -1,4 +1,5 @@
 import {clamp,pose,ease} from './physics.js';
+import {excessSpeed} from './tyres.js';
 import {LIGHTS,TOTAL} from './scenario.js';
 
 // Speeds at 8,000 rpm. The gap between upshift and downshift thresholds
@@ -25,7 +26,8 @@ export function gearbox(plan) {
     while(index>0 && shifts[index].t>t)index--;
     const {t:when,from,to}=shifts[index],age=t-when;
     const kmh=Math.max(0,p.speed*3.6);
-    const rev=g=>g?clamp(kmh*8000/limits[g],1100,8300):950;
+    const driven=kmh+3.6*excessSpeed(p);
+    const rev=g=>g?clamp(driven*8000/limits[g],1100,8300):950;
     const mix=from?ease(0,.122,age):1;
     const hold=(1-ease(.04,1.04,t))*(2050+3450*ease(-1.9,-.35,t)+410*Math.sin(32*t));
     const rpm=Math.round(Math.max(hold,rev(from)*(1-mix)+rev(to)*mix));

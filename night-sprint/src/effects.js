@@ -1,11 +1,11 @@
 import * as T from 'three';
 import {basic,mesh,grid} from './geometry.js';
-import {pose,track} from './physics.js';
+import {pose,track,clamp} from './physics.js';
 import {random} from './random.js';
 
 // Stateless particles use race time, including in the slow-motion replay.
 export function effects(scene) {
-  const rand=random(3819), count=520;
+  const rand=random(3819), count=710;
   const samples=Array.from({length:count},()=>[rand(),rand(),rand(),rand()]);
   const pos=new T.BufferAttribute(new Float32Array(count*3),3);
   const rgba=new T.BufferAttribute(new Float32Array(count*4),4);
@@ -40,14 +40,37 @@ export function effects(scene) {
   streaks.setAttribute('position',ends);
   const debris=new T.LineSegments(streaks,new T.LineBasicMaterial({color:0xffbc41,transparent:true,blending:T.AdditiveBlending}));
   debris.frustumCulled=false;scene.add(debris);
-  let n;
+  // A pair of narrow, transient tracks where tread has cleared the water.
+  const trail=new T.ShaderMaterial({
+    transparent:true,depthWrite:false,side:T.DoubleSide,uniforms:{time:{value:0}},
+    vertexShader:`varying vec2 mark;
+      void main(){mark=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
+    fragmentShader:`varying vec2 mark;uniform float time;
+      void main(){
+        float age=time-mark.x;
+        if(age<0.||age>1.55)discard;
+        gl_FragColor=vec4(.023,.026,.031,mark.y*(1.-smoothstep(.0,1.55,age)));
+        #include <colorspace_fragment>
+      }`
+  });
+  let n,history;
   function puff(x,y,z,d,r,g,b,a) {
     pos.setXYZ(n,x,y,z);rgba.setXYZW(n,r,g,b,a);size.setX(n,d);n++;
   }
   return {
-    prepare(plan) {
+    prepare(plan,motion) {
+      history=motion;
+      rubber.opacity=plan.config.weather==='rain'?.29:.55;
       for(const m of [...skidGroup.children]){m.geometry.dispose();skidGroup.remove(m)}
       for(const c of plan.cars) {
+        if(plan.config.weather!=='dry')for(const path of motion.cars[c.i].sides){
+          const strip=grid(motion.count,1,(u,v,i)=>{
+            const q=path[i],d=(v-.5)*(.265+.065*q.skid);
+            return [q.x+d*q.sin,q.y+.021,q.z+d*q.cos,i/motion.hz,
+              q.water*q.speed*(.35+.14*q.skid)];
+          });
+          mesh(skidGroup,strip,trail);
+        }
         const start=c.impact && c.slot===1?c.impact:c.crash??(c.error?9.8:null);
         if(start===null)continue;
         const duration=c.impact && c.slot===1?2.5:c.crash?2.16:1.28;
@@ -64,9 +87,15 @@ export function effects(scene) {
     update(wet,cam,t,order,plan) {
       const live=Boolean(order);
       skidGroup.visible=live;
+      trail.uniforms.time.value=t;
       if(live)for(const m of skidGroup.children){
+        if(m.material===trail){
+          const a=Math.max(0,Math.floor((t-1.55)*history.hz));
+          m.geometry.setDrawRange(a*6,Math.max(0,Math.ceil(t*history.hz)-a)*6);
+          continue;
+        }
         const {start,duration}=m.userData;
-        m.geometry.setDrawRange(0,6*Math.max(0,Math.floor(72*(t-start)/duration)));
+        m.geometry.setDrawRange(0,6*Math.floor(72*clamp((t-start)/duration)));
       }
       rain.visible=wet===1;
       if(rain.visible) {
@@ -103,20 +132,32 @@ export function effects(scene) {
         const spec=plan.cars[p.i];
         const hit=event?.victim===p.i;
         const gravel=hit && event.type==="off" && p.lane>10;
-        const wheelspin=p.i===0 && spec.clutch<.105+.14*wet;
-        const launch=t>.09 && t<(wheelspin?1.62:p.i===0?1.19:.81);
-        const smoke=launch||hit && elapsed>.1 && elapsed<2.8 || p.dt>.3 || (spec.error && t>10 && t<11.4);
+        const smoke=hit && elapsed>.1 && elapsed<2.8 || p.dt>.3 || (spec.error && t>10 && t<11.4);
         const spark=!hit && p.dt>1.08 && p.dt<1.83 || (spec.touch>=0 && t>=8.4 && t<8.86);
-        if((wet && p.speed>2)||smoke)for(let k=0;k<88;k++) {
-          const [a,b,c,h]=samples[k+92*p.i];
-          const age=((a+t*1.96)%1+1)%1;
-          const lane=p.lane+(k%2?1:-1)*.84+(b-.5)*age*2.7-(gravel?age*2.45:0);
-          const {x,z,y:ground}=track(p.s-4.1-age*Math.min(10,p.speed*.18),lane);
-          const y=ground+.12+age*(launch?.76:smoke?2.8:.94)*c;
-          if(gravel)puff(x,y,z,.58+age*2.1,.42,.28,.14,(1-age)*.29);
-          else if(launch)puff(x,y,z,.42+age*1.4,.74,.72,.68,(1-age)*(1-t/1.7)*(wheelspin?.53:p.i===0?.28:.15));
-          else if(smoke)puff(x,y,z,.54+age*2,.24,.25,.29,(1-age)*.18);
-          else puff(x,y,z,.25+age*(1.9+h),.5,.67,.91,(1-age)*.12*wet);
+        // Emit at each rear contact patch, in world space. A curling plume
+        // stays on the previous arc after the driver has countersteered.
+        if(t>0 && (wet || smoke || p.skid>.09)){
+          const paths=history.cars[p.i].sides;
+          for(let k=0;k<156;k++){
+            const [a,b,c,h]=samples[k+163*p.i],j=k%2,side=j?1:-1;
+            const drops=k>=106,age=(a+t*(drops?3.7:2.16))%1;
+            const time=t-age/(drops?3.7:2.16);
+            if(time<0)continue;
+            const index=Math.min(time*history.hz,history.count-.001),l=Math.floor(index);
+            const q=paths[j][l],r=paths[j][l+1],f=index-l;
+            const mist=q.water*(q.speed+.38*q.skid);
+            const haze=(1-q.water)*q.speed*(smoke?.85:Math.max(0,q.skid-.13));
+            if(mist+haze<.012 || (drops && !mist))continue;
+            const carry=age*q.speed*(drops?.94:2.26);
+            const spread=side*((b-.37)*.24+age*(.13+1.68*b))+(c-.5)*age;
+            const x=q.x+(r.x-q.x)*f+q.cos*carry+q.sin*spread;
+            const z=q.z+(r.z-q.z)*f-q.sin*carry+q.cos*spread;
+            const y=q.y+(r.y-q.y)*f+.115+age*(.53+c*(.44+q.speed*.71+q.skid*.56));
+            if(gravel)puff(x,y,z,.58+age*2.1,.42,.28,.14,(1-age)*.29*q.speed);
+            else if(drops)puff(x,y-.51*age*age,z,.018+h*.042,.84,.93,1,(1-age)*mist*.84);
+            else if(mist>haze)puff(x,y+age*.21,z,.21+age*(1.26+h*.91),.57,.69,.8,(1-age)*mist*.15);
+            else puff(x,y,z,.42+age*1.83,.5,.5,.53,(1-age)*haze*.24);
+          }
         }
         if(spark)for(let k=0;k<42;k++) {
           const [a,b,c]=samples[k+128*p.i];

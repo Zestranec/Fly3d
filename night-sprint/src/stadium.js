@@ -1,6 +1,6 @@
 import * as T from 'three';
 import {basic,mesh,box,beam,grid,batch,texture} from './geometry.js';
-import {track,LAP,runoff} from './physics.js';
+import {track,LAP,runoff,racingLine,surfaceWater} from './physics.js';
 import {daylight,forest} from './scenery.js';
 import {random} from './random.js';
 
@@ -66,7 +66,8 @@ export function stadium(scene,world) {
   const next=random(89241);
   const sky=daylight(scene);
   scene.fog=new T.FogExp2(0xc3d3de,.0046);
-  forest(world,next);
+  // Exclude the solid ground under the track from the mirrored pass.
+  forest(world,next).layers.set(1);
   const buildings=new T.Group();world.add(buildings);
   paddock(buildings,next);
   const pole=basic(0x41494b),rim=basic(0xd1d6d5),dark=basic(0x515960),red=basic(0xe63c26);
@@ -111,9 +112,9 @@ export function stadium(scene,world) {
       }
     }
   }
-  for(const [s,label] of [[257,'SPRINT'],[533,'FINAL SECTOR']]){
+  for(const [s,label] of [[257,'APEX SPRINT'],[533,'FINAL SECTOR']]){
     const p=track(s);
-    const mat=banner(label,s===0?'#14202c':'#d92e26');
+    const mat=banner(label,s===257?'#14202c':'#d92e26',s===257?'#c1fc18':'#f8fcff');
     const portal=new T.Group();
     portal.position.set(p.x,p.y,p.z);portal.rotation.y=p.yaw;
     for(const side of [-1,1]){
@@ -138,6 +139,7 @@ export function stadium(scene,world) {
   scene.add(fill,sun,sun.target);
   return (camera,wet,p)=>{
     const x=p?.x??-24,y=p?.y??0,z=p?.z??67;
+    camera.layers.enable(1);
     sky.position.copy(camera.position);sky.material.uniforms.wet.value=wet;
     scene.environmentIntensity=1.08-wet*.31;
     scene.fog.density=.0052+.004*wet;
@@ -158,11 +160,25 @@ export function road(scene,reflection) {
   });
   noise.colorSpace=T.NoColorSpace;
   noise.wrapS=noise.wrapT=T.RepeatWrapping;
+  // The R/G channels store water for the drying/rain presets. B stores
+  // distance to the very same racing line that the drivers aim for.
+  const w=1024,h=128,data=new Uint8Array(w*h*4);
+  for(let i=0;i<w;i++){
+    const s=(i+.5)*LAP/w,line=racingLine(s),rain=surfaceWater(s,0,1);
+    for(let j=0;j<h;j++){
+      const z=(j+.5)/h*20-10,k=4*(i+j*w);
+      data[k]=Math.round(255*surfaceWater(s,z,.47));
+      data[k+1]=Math.round(255*rain);
+      data[k+2]=Math.min(255,Math.round(40*Math.abs(z-line)));data[k+3]=255;
+    }
+  }
+  const film=new T.DataTexture(data,w,h);
+  film.wrapS=T.RepeatWrapping;film.magFilter=film.minFilter=T.LinearFilter;film.needsUpdate=true;
   const mat=new T.ShaderMaterial({side:T.DoubleSide,
-    uniforms:{grain:{value:noise},mirror:{value:reflection.texture},wet:{value:0},screen:{value:new T.Vector2()}},
+    uniforms:{film:{value:film},grain:{value:noise},mirror:{value:reflection.texture},wet:{value:0},screen:{value:new T.Vector2()}},
     vertexShader:`varying vec2 coord;varying vec3 p;
       void main(){coord=uv;p=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
-    fragmentShader:`uniform sampler2D grain,mirror;
+    fragmentShader:`uniform sampler2D grain,mirror,film;
       uniform float wet;uniform vec2 screen;
       varying vec2 coord;varying vec3 p;
       void main(){
@@ -172,9 +188,11 @@ export function road(scene,reflection) {
         float n=texture2D(grain,coord*.224).r-.5;
         float n2=texture2D(grain,coord*vec2(.036,.16)).r-.5;
         float patches=texture2D(grain,coord*vec2(.00067,.0029)).r;
-        float w=wet;
-        if(wet>.2 && wet<.9) w*=smoothstep(.15,.64,patches+.15*abs(z));
-        float ruts=sin(z*4.+sin(x*.037)*3.);
+        vec3 road=texture2D(film,vec2(x/${LAP.toFixed(5)},z*.05+.5)).rgb;
+        float w=wet<.1?0.:(wet>.9?road.g:road.r);
+        w=clamp(w*(.89+.22*patches),0.,1.);
+        float line=road.b*6.375;
+        float ruts=sin(line*4.+n2*.44);
         vec3 color=vec3(.135,.138,.143)*(1.+n*.89+n2*.38+patches*.23+ruts*.075)*(1.-.61*w);
         float foliage=texture2D(grain,coord*.00034).r;
         color*=mix(.67,1.,smoothstep(.15,.43,foliage));
@@ -200,11 +218,11 @@ export function road(scene,reflection) {
         }
         if(x<${LAP.toFixed(5)}-35. && abs(z)<6.33) {
           mark=0.;
-          float race=1.-smoothstep(.5,2.6,abs(z+2.9*sin(x*.05)));
-          color*=1.-race*.19;
+          float race=1.-smoothstep(.5,2.6,line);
+          color*=1.-race*.15*(1.-w);
           float seam=abs(mod(z+.89,3.24)-1.62);
           color*=.87+.13*smoothstep(.001,.036,seam);
-          float rubber=1.-smoothstep(.06,.22,abs(abs(z+1.6*cos(x*.01552))-.84));
+          float rubber=1.-smoothstep(.06,.22,abs(line-.84));
           color*=1.-.24*rubber;
         }
         color=mix(color,vec3(.52,.61,.72)*(.69+.5*n),mark*.73);
@@ -212,7 +230,8 @@ export function road(scene,reflection) {
         if(min(x,${LAP.toFixed(5)}-x)<.66) color=vec3(mod(floor(x/.33)+floor(z/.33),2.)*.75+.026);
         vec2 offset=vec2(n*.013,n*.044+n2*.047)*mix(1.,.51,w);
         vec3 reflected=texture2D(mirror,clamp(uv+offset,vec2(.001),vec2(.999))).rgb;
-        float gloss=(.40*w)*(.74+patches*.33+n*.58);
+        float gloss=(.43*w)*(.74+patches*.33+n*.58)*(1.-smoothstep(27.,64.,d));
+        if(wet>.2 && wet<.9) color*=1.33-.56*smoothstep(.15,.55,w);
         color+=reflected*gloss;
         color=mix(color,vec3(.49,.57,.63),smoothstep(38.,194.,d));
         gl_FragColor=vec4(color,1.);

@@ -19,7 +19,7 @@ export function makeCar(car) {
   const label=texture(640,144,(c,w,h)=>{
     c.fillStyle='#0a0f18';c.fillRect(0,0,w,h);c.strokeStyle='#9199a2';c.lineWidth=7;c.strokeRect(4,4,w-8,h-8);
     c.fillStyle='white';c.font='900 95px Arial';c.textAlign='center';c.textBaseline='middle';
-    c.fillText(car.plate||'NO  '+car.number,w/2,h/2+5,w-38);
+    c.fillText(car.plate||'AS  '+car.number,w/2,h/2+5,w-38);
   });
   const plate=basic(0xffffff,{map:label});
   const mount=basic(0x0a0c11);
@@ -53,7 +53,8 @@ export function makeCar(car) {
   const shadow=mesh(group,new T.PlaneGeometry(6.42,3.31),
     basic(0x02030a,{map:soft,transparent:true,opacity:.99,depthWrite:false}),0,.016,0);
   shadow.rotation.x=-Math.PI/2;
-  return {group,body,move(p) {
+  const rear=wheels.find(w=>!w.front).holder.position;
+  return {group,body,rear,move(p,spin=0) {
     damage(Boolean(p.dnf));
     group.position.set(p.x,p.y??0,p.z);
     group.rotation.set(0,p.roadYaw??p.yaw,p.slope??0,'YZX');
@@ -61,7 +62,7 @@ export function makeCar(car) {
     body.rotation.set(p.roll,0,p.pitch);
     for(const {holder,w,front,radius=.372} of wheels) {
       holder.rotation.y=front?p.steer:0;
-      w.rotation.z=(holder.position.z>0?1:-1)*p.s/radius;
+      w.rotation.z=(holder.position.z>0?1:-1)*(p.s+(front?0:spin))/radius;
     }
     for(const m of stops) m.material.opacity=p.brake?1:.18;
   }};

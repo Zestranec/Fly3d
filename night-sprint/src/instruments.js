@@ -31,6 +31,11 @@ function dial() {
   <text x="132" y="167" class="unit">КМ/Ч</text>
   <g transform="translate(132 196) skewX(-11)"><rect x="-20" y="-19" width="40" height="37" rx="6" fill="var(--lime)" id="shiftBox"/></g>
   <text x="132" y="206" id="gear">N</text>
+  <g id="sliding" transform="translate(84 179) scale(.82)" fill="#ffb227" opacity="0">
+    <title>Потеря сцепления</title>
+    <path fill-rule="evenodd" d="M1 8 4 2Q5 0 7 0H19Q21 0 22 2L25 8V16H21V14H5V16H1ZM6 7H20L18 3H8ZM4 9H8V11H4ZM18 9H22V11H18Z"/>
+    <path fill="none" stroke="#ffb227" stroke-width="2.4" stroke-linecap="round" d="M4 19C-3 23 14 23 6 28M19 19C12 23 29 23 21 28"/>
+  </g>
   <text x="132" y="232" class="unit gearTitle">ПЕРЕДАЧА</text>
   <g id="leds">${Array.from({length:9},(_,i)=>'<rect x="'+(92+i*9)+'" y="85" width="7" height="5" rx="1"/>').join('')}</g>`;
 }
@@ -73,6 +78,7 @@ export function instruments() {
     update(plan,order,me,{kmh,gear,rpm,shift}) {
       const speed=Math.round(kmh);
       $('mySpeed').textContent=speed;
+      $('sliding').setAttribute('opacity',clamp((me.skid-.225)*5.5));
       $('needle').setAttribute('transform','rotate('+(start+sweep*clamp(kmh/300))+' 132 132)');
       $('sweep').setAttribute('stroke-dasharray',clamp(kmh,0,300)+' 300');
       $('gear').textContent=gear||'N';

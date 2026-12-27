@@ -18,6 +18,9 @@ export class Engine {
       const arr=buf.getChannelData(0);
       for(let i=0;i<arr.length;i++)arr[i]=Math.random()*2-1;
       const wind=c.createBufferSource();wind.buffer=buf;wind.loop=true;
+      this.tyres=c.createBiquadFilter();this.tyres.type='bandpass';
+      this.scrub=c.createGain();this.scrub.gain.value=0;
+      wind.connect(this.tyres);this.tyres.connect(this.scrub);this.scrub.connect(this.out);
       this.air=c.createGain();wind.connect(this.air);this.air.connect(this.out);wind.start();
     }
     this.ctx.resume();
@@ -42,7 +45,12 @@ export class Engine {
     const fundamental=rpm/60*(1+Math.sin(t*74)*.006);
     this.motor.forEach((o,j)=>o.frequency.setTargetAtTime(fundamental*[1,2.01,3.98,6.04][j],now,.021));
     this.filter.frequency.setTargetAtTime(340+load*1100,now,.046);
-    this.air.gain.value=(.13+wet*.28)*kmh/190;
+    const water=me.water??wet;
+    this.air.gain.setTargetAtTime((.12+water*.32)*kmh/190,now,.057);
+    // Dry rubber squeals in a narrower band. Water makes a broader hiss.
+    this.tyres.frequency.setTargetAtTime(960+water*1580+me.skid*310,now,.036);
+    this.tyres.Q.setTargetAtTime(10.3-9.2*water,now,.054);
+    this.scrub.gain.setTargetAtTime((2.55-1.32*water)*me.skid*clamp(kmh/12),now,.049);
     this.out.gain.setTargetAtTime(level,now,.025);
     if(d>=0 && this.lastImpactTime<0 && d<.4)this.impact();
     this.lastImpactTime=d;
