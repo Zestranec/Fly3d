@@ -1,0 +1,76 @@
+// Start a server at the repo root, then run with Playwright, Chrome and WebKit installed.
+import assert from 'node:assert/strict';
+const {chromium,webkit,devices}=await import(process.env.PLAYWRIGHT_MODULE||'playwright');
+const root=process.env.SPRINT_URL||'http://127.0.0.1:8080/night-sprint/';
+const screens=process.env.SHOTS;
+const tests=[
+  ['desktop',chromium,{viewport:{width:1366,height:768}}],
+  ['iphone',webkit,devices['iPhone 13']],
+  ['android',chromium,devices['Pixel 7']]
+];
+for(const [name,engine,settings] of tests) {
+  if(process.argv[2] && process.argv[2]!==name)continue;
+  const browser=await engine.launch(engine===chromium?{channel:'chrome'}:{});
+  try {
+    const page=await browser.newPage({...settings,deviceScaleFactor:1});
+    const errors=[];
+    page.setDefaultTimeout(12500);
+    page.on('pageerror',err=>errors.push(err.message));
+    page.on('console',msg=>{if(msg.type()==='error')errors.push(msg.text().slice(0,320))});
+    const shot=async label=>{if(screens)await page.screenshot({path:screens+'/'+name+'-'+label+'.jpg',quality:92})};
+    async function open(query=''){
+      await page.goto(root+query);
+      await page.locator('#loading').waitFor({state:'hidden'});
+      await page.waitForTimeout(300);
+    }
+    const click=selector=>page.click(selector);
+    const wallet=()=>page.evaluate(()=>window.sprint.wallet);
+    const visible=selector=>page.locator(selector).waitFor({state:'visible'});
+    const fit=async()=>{
+      const dims=await page.evaluate(()=>['panel','free','confirm'].map(id=>{
+        const el=document.getElementById(id),r=el.getBoundingClientRect();
+        return [r.left>=0,r.right<=innerWidth+1,r.bottom<=innerHeight+1,el.scrollWidth<=el.clientWidth+1];
+      }));
+      assert.ok(dims.flat().every(Boolean),JSON.stringify(dims));
+    };
+    await open();
+    await shot('start');await fit();
+    await click('#garage');await page.fill('#carName','Вихрь');await page.fill('#carNo','33');
+    await click('#paints button:nth-child(3)');await click('#wing');await click('#save');await visible('#selection');
+    await open();
+    assert.equal(await page.textContent('#name'),'Вихрь');
+    assert.equal(await page.textContent('#number'),'№33');
+    await click('#weather button:nth-child(3)');await click('#goal button:nth-child(2)');
+    assert.equal(await page.textContent('.pilot .odds'),'×1,64');
+    await page.fill('#stake','1001');assert.ok(await page.isDisabled('#confirm'));
+    await page.fill('#stake','20');assert.equal(await page.textContent('#return'),'32,80');
+    await click('#help');await click('#close');
+    if(name!=='desktop') {
+      const {width,height}=page.viewportSize();
+      await page.setViewportSize({width:height,height:width});await page.waitForTimeout(250);
+      await shot('wide');await fit();
+      await page.setViewportSize({width,height});
+    }
+    await open('?debug&weather=rain&case=crash&speed=3');
+    await shot('rain');await click('#confirm');
+    assert.equal((await wallet()).balance,98000);
+    await visible('#skip');await shot('crash');await click('#skip');
+    await visible('#result');assert.equal((await wallet()).balance,98000);
+    await click('#again');await click('#free');await visible('#watch');await click('#watch');
+    await visible('#result');assert.equal((await wallet()).balance,98000);
+    await open('?debug&weather=drying&case=win&speed=5&goal=top2');
+    await page.evaluate(()=>{const b=document.querySelector('#confirm');b.click();b.click()});
+    await visible('#result');await shot('win');
+    assert.equal((await wallet()).balance,101280);
+    assert.equal((await wallet()).serial,1);
+    await click('#replay');await visible('#stopReplay');await click('#stopReplay');
+    assert.equal((await wallet()).balance,101280);
+    await open('?debug&case=photo&speed=5');
+    await click('#free');await visible('#result');
+    assert.match(await page.textContent('#replay'),/Фотофиниш/);
+    await click('#replay');await visible('#stopReplay');await visible('#result');
+    assert.equal((await wallet()).balance,100000);
+    assert.deepEqual(errors,[]);
+    console.log(name,'passed');
+  } finally {await browser.close()}
+}

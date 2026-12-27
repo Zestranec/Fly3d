@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#090d15">
+  <title>Night Oval · Спринт</title>
+  <link rel="icon" href="favicon.svg">
+  <link rel="stylesheet" href="style.css">
+  <script type="importmap">{"imports":{"three":"../vendor/three.module.js"}}</script>
+</head>
+<body>
+  <canvas id="scene" aria-label="Ночная трасса"></canvas>
+  <div class="shade"></div>
+  <header>
+    <div class="brand"><img src="favicon.svg" alt="">NIGHT<span>OVAL</span></div>
+    <div id="debug" hidden>ТЕСТ</div>
+    <div class="balance" title="Виртуальные кредиты"><i data-icon="coin"></i><b id="balance">1 000,00</b><span>кр.</span></div>
+    <button class="round" id="sound" aria-label="Включить звук"></button>
+    <button class="round" id="help" aria-label="Правила игры"><i data-icon="help"></i></button>
+  </header>
+  <main id="setup">
+    <section id="showcase">
+      <div id="drag" aria-label="Повернуть машину" role="slider" tabindex="0" aria-valuemin="0" aria-valuemax="360" aria-valuenow="0"></div>
+      <div class="circuit"><svg viewBox="0 0 94 44" fill="none" stroke-width="4">
+        <rect x="14" y="6" width="72" height="32" transform="skewX(-11)" stroke="currentColor" rx="16"/>
+        <circle id="dot" cx="47" cy="38" r="5" fill="var(--lime)" stroke="#141925" stroke-width="2"/>
+      </svg><div><b>СПРИНТ</b><small>1 круг <em>·</em> 22 сек</small></div></div>
+      <div class="identity">
+        <div><label>Моя машина</label><h1><span id="number"></span> <b id="name"></b></h1></div>
+        <button id="garage"><i data-icon="garage"></i>Гараж</button>
+      </div>
+      <div class="rotate"><i data-icon="rotate"></i>360°</div>
+    </section>
+    <section id="panel" class="panel">
+      <div id="selection">
+        <section><label>Состояние трассы</label><div class="switch" id="weather"></div></section>
+        <section><label>Прогноз</label><div class="switch" id="goal"></div></section>
+        <section><label>Пилот</label><div id="pilots"></div></section>
+        <section class="ticket">
+          <div><label for="stake">Ставка, кр.</label>
+            <div class="stepper"><button id="minus" aria-label="Уменьшить ставку">−</button><input id="stake" inputmode="numeric" pattern="[0-9]*" value="20" maxlength="6" aria-label="Ставка в виртуальных кредитах"><button id="plus" aria-label="Увеличить ставку">+</button></div>
+          </div>
+          <div class="pay" aria-live="polite"><label>Выплата, кр.</label><div><b id="return"></b> <span id="profit"></span></div></div>
+        </section>
+        <section class="actions">
+          <button class="cta" id="confirm"><i data-icon="flag"></i><span></span></button>
+          <button id="free">Заезд без ставки <i data-icon="arrow"></i></button>
+        </section>
+      </div>
+      <div id="custom" hidden>
+        <h2>Гараж</h2>
+        <section class="fields"><div><label for="carName">Название</label><input id="carName" maxlength="12" value="Север"></div>
+        <div><label for="carNo">Номер</label><input id="carNo" inputmode="numeric" maxlength="2" value="21"></div></section>
+        <section><label>Цвет кузова</label><div id="paints"></div></section>
+        <section><label>Диски</label><div class="switch" id="rims"></div></section>
+        <section class="extras"><label><input type="checkbox" id="wing">Спойлер</label><label><input type="checkbox" id="stripe">Ливрея</label></section>
+        <section class="actions"><button id="save" class="cta">Сохранить</button><button id="cancel">Отмена</button></section>
+      </div>
+    </section>
+  </main>
+
+  <section id="live" hidden>
+    <div id="hud">
+      <div class="timing"><span id="lap">КРУГ 1 / 1</span><time id="clock"></time></div>
+      <div id="positions"></div>
+    </div>
+    <div id="lights" hidden><b></b><b></b><b></b></div>
+    <div class="telemetry">
+      <div id="mySpeed"></div>
+      <div><label id="myLabel"></label><strong id="myGoal"></strong></div>
+      <div class="progress"><div id="distance"></div></div>
+    </div>
+    <div id="lost" hidden><b>Прогноз не сбылся</b><button id="skip" class="cta">К итогу</button><button id="watch">Досмотреть</button></div>
+    <button id="stopReplay" hidden>Закрыть повтор</button>
+  </section>
+  <section id="result" hidden>
+    <div class="panel summary">
+      <label id="resultLabel"></label><h2 id="verdict"></h2>
+      <p id="place"></p>
+      <div id="ranking"></div>
+      <div id="receipt"></div>
+      <button id="again" class="cta">Новый заезд <i data-icon="arrow"></i></button>
+      <button id="replay"><i data-icon="replay"></i><span>Повтор гонки</span></button>
+    </div>
+  </section>
+  <dialog id="rules" class="panel">
+    <button id="close" class="round" aria-label="Закрыть">×</button>
+    <h2>Как играть</h2>
+    <p>Один круг, три пилота. Выберите покрытие, прогноз и пилота для своей машины. Управлять ей во время гонки не нужно.</p>
+    <p><b>Победа</b> — ваш пилот финиширует первым.<br><b>В двойке</b> — первым или вторым. При сходе оба прогноза проигрывают.</p>
+    <p>Гром резко стартует и поздно тормозит на сухой трассе. Комета надёжнее в дождь. Молния бережёт скорость для финальной атаки и лучше всех едет на подсыхающей трассе.</p>
+    <p>Выбор пилота, трассы и настройки гаража бесплатны. Шанс учитывает риск схода. Выплата включает ставку. Рядом с выплатой указан чистый выигрыш. В случае проигрыша теряется только ставка.</p>
+    <p>Стартовый баланс — 1 000 виртуальных кредитов. Пополнения и вывода нет. В бесплатном заезде и повторе баланс не меняется. Результат определяется при старте. Пропуск показа его не меняет.</p>
+    <small>Night Oval · Sprint 1.0 &nbsp; / &nbsp; Three.js r170</small>
+  </dialog>
+  <div id="notice" role="alert" hidden></div>
+  <div id="loading">NIGHT OVAL</div>
+  <script type="module" src="src/main.js"></script>
+</body></html>
