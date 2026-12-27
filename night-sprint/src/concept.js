@@ -5,25 +5,9 @@ import {numberMark} from './livery.js';
 
 // Geometry adapted from Eric Chadwick's Car Concept, CC BY 4.0, based on
 // Unity Fan's CC0 Concept Car 004. No source artwork. See CREDITS.md.
-const pieces=[];
-export async function loadConcept(){
-  const raw=Uint8Array.from(atob(data),c=>c.charCodeAt(0));
-  const stream=new Blob([raw]).stream().pipeThrough(new DecompressionStream('deflate'));
-  const bytes=await new Response(stream).arrayBuffer();
-  let offset=0;
-  function take(Type,count){
-    const from=offset;offset+=Type.BYTES_PER_ELEMENT*count;
-    return new Type(bytes.slice(from,offset));
-  }
-  for(const [id,m,n,count] of parts){
-    const g=new T.BufferGeometry();
-    g.setAttribute('position',new T.BufferAttribute(Float32Array.from(take(Int16Array,n*3),x=>x/10000),3));
-    g.setAttribute('normal',new T.BufferAttribute(Float32Array.from(take(Int8Array,n*3),x=>x/127),3));
-    g.setAttribute('uv',new T.BufferAttribute(new Float32Array(2*n),2));
-    g.setIndex(new T.BufferAttribute(take(Uint16Array,count),1));
-    pieces.push({id,m,g});
-  }
-}
+import {unpack} from './unpack.js';
+let pieces;
+export async function loadConcept(){pieces=await unpack({parts,data})}
 
 export function assembleConcept(car,group,body,paint,wheels,stops,halo) {
   const rim=new T.Group();

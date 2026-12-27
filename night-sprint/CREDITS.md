@@ -1,5 +1,23 @@
 # Материалы Night Oval
 
+## Кузова V12, RS и LM
+
+Автор трёх моделей — [vinish.dev](https://vinish.dev/free-3d-models/). Оригиналы из [каталога спортивных машин](https://vinish.dev/free-3d-models/sports-cars) и адаптированная геометрия в `src/coupes-data.js` доступны на условиях [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+
+| В гараже | Оригинал в формате GLB |
+|---|---|
+| V12 | [V12 Grand Coupe](https://vinish-models.pages.dev/sports-cars/v12-grand-coupe.glb) |
+| RS | [Widebody Drift Coupe](https://vinish-models.pages.dev/sports-cars/widebody-drift-coupe.glb) |
+| LM | [Hypercar](https://vinish-models.pages.dev/sports-cars/hypercar.glb) |
+
+Для спринта изменены масштаб, ориентация и ширина колеи. Координаты и нормали упакованы. Заводские номера убраны. Колёса размещаются на подвижных ступицах, штатное антикрыло RS отделено от кузова. Материалы, цветовые схемы, разметка ливрей, номера, надписи на шинах и стекле, накладки на пороги, передние сплиттеры и антикрылья V12 и LM подготовлены для игры.
+
+Чтобы повторить преобразование, положите три исходных файла с сохранением имён в один каталог и укажите его из корня проекта.
+
+```sh
+node night-sprint/tools/coupes.mjs /path/to/sports-cars
+```
+
 ## Кузов GTX
 
 За основу взята геометрия [Car Concept](https://github.com/KhronosGroup/glTF-Sample-Assets/tree/main/Models/CarConcept), автор Eric Chadwick, Darmstadt Graphics Group GmbH, 2024. Лицензия на эту геометрию — [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). [Условия исходной модели](https://github.com/KhronosGroup/glTF-Sample-Assets/blob/main/Models/CarConcept/LICENSE.md) исключают логотипы и связанные товарные знаки. Базовая модель [Concept Car 004](https://sketchfab.com/3d-models/free-concept-car-004-public-domain-cc0-4cba124633eb494eadc3bb0c4660ad7e) создана Unity Fan и опубликована под CC0. Eric Chadwick подготовил оптимизированную версию для glTF.
@@ -16,7 +34,7 @@ node night-sprint/tools/concept.mjs /path/to/CarConcept.glb
 
 ## Остальные ресурсы
 
-- V12, RS и LM, окружение, модели пилотов, графика интерфейса и звуковые эффекты созданы для спринта. Трасса представляет собой укороченную авторскую интерпретацию Северной петли Нюрбургринга.
+- Окружение, модели пилотов, графика интерфейса и звуковые эффекты созданы для спринта. Трасса представляет собой укороченную авторскую интерпретацию Северной петли Нюрбургринга.
 - Three.js r170 и BufferGeometryUtils — [MIT](../vendor/THREE_LICENSE).
 - Exo 2 — [SIL OFL 1.1](fonts/exo-2-OFL.txt).
 - Golos Text — [SIL OFL 1.1](fonts/golos-text-OFL.txt).
