@@ -1,6 +1,6 @@
 import {box,cyl,group,iron,black,silver,dark,paint} from './parts.js';
 import {random,ROSTER} from './roster.js';
-import {EDGE,HZ} from './combat.js';
+import {HZ} from './combat.js';
 
 // Cosmetic fragments follow the same recorded hit on every replay.
 export function debris(scene){
@@ -24,7 +24,7 @@ export function debris(scene){
     const rand=random((event.t*714412)|0);
     const origin=fight.frames[Math.round(event.t*HZ)][event.side];
     parts.forEach((part,i)=>{
-      part.visible=ko||(i>=9&&i<16&&dt<.79);
+      part.visible=(ko&&(!fight.destruction||i>=2))||(i>=9&&i<16&&dt<.79);
       if(!part.visible)return;
       if(i<10&&i>=2)part.children[0].material=colors[pair[event.side]];
       const angle=rand()*Math.PI*2;
@@ -37,7 +37,7 @@ export function debris(scene){
       let x=origin.x+Math.sin(angle)*travel,z=origin.z+Math.cos(angle)*travel;
       for(let j=0;j<8;j++){
         const dx=Math.sin(j*Math.PI/4),dz=Math.cos(j*Math.PI/4);
-        const over=x*dx+z*dz-EDGE+.32;
+        const over=x*dx+z*dz-fight.edge+.32;
         if(over>0){x-=1.46*dx*over;z-=1.46*dz*over}
       }
       const y=bounce?Math.max(0,bounce*(vy*.53-12*bounce)):start+dt*(vy-13.5*dt);

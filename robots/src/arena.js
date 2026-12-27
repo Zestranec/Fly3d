@@ -1,5 +1,5 @@
 import * as T from 'three';
-import {EDGE,START} from './combat.js';
+import {BASE_EDGE as EDGE,BASE_START as START} from './hazards.js';
 import {random} from './roster.js';
 import {texture,steel,lit,mesh,group,glow,box,cyl,bar,dark,black,iron,batch} from './parts.js';
 const pi=Math.PI;
@@ -82,7 +82,8 @@ function stands(){
     }
   });
 }
-export function arena(scene){
+export function arena(parent){
+  const scene=group(parent);
   const pool=group(scene),rows=lit(0xffffff);rows.map=stands();
   // Limit the painted deck to the inside of the fence. The outside
   // service walkway and kick plates remain visible through the cutaway.
@@ -156,11 +157,12 @@ export function arena(scene){
     batch(structure);
   }
   batch(trim);
-  return camera=>{
+  return (camera,scale)=>{
+    scene.scale.set(scale,1,scale);
     for(const w of walls){
       // Hide only the intervening sections of the cage when filming from outside.
       const a=w.rotation.y;
-      w.visible=-(Math.sin(a)*camera.position.x+Math.cos(a)*camera.position.z)<EDGE-.35;
+      w.visible=-(Math.sin(a)*camera.position.x+Math.cos(a)*camera.position.z)<EDGE*scale-.35;
     }
   };
 }

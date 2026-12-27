@@ -6,8 +6,8 @@
   <meta name="theme-color" content="#090b11">
   <title>IRONCLASH • Битва роботов</title>
   <link rel="icon" href="favicon.svg">
-  <link rel="stylesheet" href="style.css?v=2">
-  <script type="importmap">{"imports":{"three":"../vendor/three.module.js","./src/stage.js":"./src/stage.js?v=2","./src/ledger.js":"./src/ledger.js?v=2","./src/sound.js":"./src/sound.js?v=2","./src/combat.js":"./src/combat.js?v=2"}}</script>
+  <link rel="stylesheet" href="style.css?v=3">
+  <script type="importmap">{"imports":{"three":"../vendor/three.module.js","./src/arena.js":"./src/arena.js?v=3","./src/combat.js":"./src/combat.js?v=3","./src/damage.js":"./src/damage.js?v=3","./src/debris.js":"./src/debris.js?v=3","./src/hazards.js":"./src/hazards.js?v=3","./src/ledger.js":"./src/ledger.js?v=3","./src/machines.js":"./src/machines.js?v=3","./src/parts.js":"./src/parts.js?v=3","./src/robot.js":"./src/robot.js?v=3","./src/roster.js":"./src/roster.js?v=3","./src/sound.js":"./src/sound.js?v=3","./src/stage.js":"./src/stage.js?v=3","./src/wreckage.js":"./src/wreckage.js?v=3"}}</script>
 </head>
 <body>
   <svg class="defs" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
@@ -50,9 +50,9 @@
         </div>
       </div>
       <div id="hud" hidden>
-        <div class="side mine"><div><b id="name0"></b><span id="hp0"></span></div><div class="health"><i id="bar0"></i></div><small id="status0"></small></div>
+        <div class="side mine"><div><b id="name0"></b><span id="hp0"></span></div><div class="health"><i id="bar0"></i></div><small id="status0"></small><div class="damage" id="damage0"></div></div>
         <div class="timer"><span id="timer"></span><small id="live"></small></div>
-        <div class="side enemy"><div><b id="name1"></b><span id="hp1"></span></div><div class="health"><i id="bar1"></i></div><small id="status1"></small></div>
+        <div class="side enemy"><div><b id="name1"></b><span id="hp1"></span></div><div class="health"><i id="bar1"></i></div><small id="status1"></small><div class="damage" id="damage1"></div></div>
       </div>
       <div id="shout" hidden></div>
       <div id="watch" hidden>
@@ -97,6 +97,6 @@
     <div class="dialoghead"><h2 id="heading"></h2><button class="icon" id="dismiss" aria-label="Закрыть"><svg><use href="#close"/></svg></button></div>
     <div id="content"></div>
   </dialog>
-  <script type="module" src="src/main.js?v=2"></script>
+  <script type="module" src="src/main.js?v=3"></script>
 </body>
 </html>

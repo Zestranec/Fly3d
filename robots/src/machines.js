@@ -1,5 +1,5 @@
 import * as T from 'three';
-import {HAZARDS} from './hazards.js';
+import {HAZARDS,ORIGINAL} from './hazards.js';
 import {group,mesh,attach,box,cyl,plate,batch,glow,paint,lit,iron,black,dark,silver,blade} from './parts.js';
 
 const pi=Math.PI,amber=paint(0xffa00e);
@@ -166,7 +166,7 @@ function mallet(root,light){
     const recoil=ramp((dt-duration)/.4);
     arm.rotation.z=(rest+.205*wind)*(1-drop)+rest*recoil;
     // Keep the near-side machinery out of the knockout close-up.
-    mount.visible=dt<.5&&dt>=-warning||camera.position.x*Math.sign(root.position.x)<6.31;
+    mount.visible=dt<.5&&dt>=-warning||camera.position.x*Math.sign(root.position.x)<Math.abs(root.position.x)+1.22;
   };
 }
 
@@ -180,7 +180,10 @@ export function machines(scene){
     const halo=ring(station,new T.MeshBasicMaterial({transparent:true,depthWrite:false}),.92,1,.022);
     const inner=ring(station,new T.MeshBasicMaterial({transparent:true,depthWrite:false}),0,1,.05);
     const light=glow(station,0,.17,0,0xff6a00,3.61,1.55,.65);
-    return (dt,camera)=>{
+    return (dt,camera,original,opening)=>{
+      station.position.set(
+        original.x+(h.x-original.x)*opening,0,original.z+(h.z-original.z)*opening
+      );
       const hot=dt>=0&&dt<h.active;
       const armed=dt>=-h.warn-1e-6&&dt<0;
       const pulse=armed?.6+.39*Math.cos(dt*25):hot?1:0;
@@ -198,14 +201,14 @@ export function machines(scene){
       update(dt,h.active,camera,h.warn);
     };
   });
-  return (fight,time,camera)=>{
+  return (fight,time,camera,opening)=>{
     pool.visible=fight?.hazards??false;
     if(!pool.visible)return;
     bits.forEach((animate,i)=>{
       const e=fight.events.findLast(e=>e.type==='arm'&&e.trap===i&&e.t<=time);
       const at=e?e.t+HAZARDS[i].warn:Infinity;
       const cancelled=time>fight.end&&at>fight.end+1e-6;
-      animate(e&&!cancelled?time-at:10,camera);
+      animate(e&&!cancelled?time-at:10,camera,ORIGINAL[i],opening);
     });
   };
 }

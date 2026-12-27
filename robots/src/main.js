@@ -3,6 +3,7 @@ import {ROSTER,roll} from './roster.js';
 import {HZ,simulate,playbackRate} from './combat.js';
 import {fresh,canPlay,quote,begin,settle,topUp} from './ledger.js';
 import {HAZARDS} from './hazards.js';
+import {WEAPON,WHEELS,PLATES,partCount} from './damage.js';
 import {Sound} from './sound.js';
 
 const $=id=>document.getElementById(id);
@@ -120,7 +121,7 @@ $('audio').onclick=()=>{
 function start(ticket,isReplay=false){
   round=ticket;replay=isReplay;
   left=round.left;right=round.right;
-  fight=simulate(left,right,ticket.seed,true,!!ticket.hazards);
+  fight=simulate(left,right,ticket.seed,true,!!ticket.hazards,!!ticket.destruction);
   stage.select([left,right],-10);
   time=-.66;speed=1;eventIndex=0;last=performance.now();
   changeMode('fight');
@@ -131,18 +132,37 @@ function start(ticket,isReplay=false){
   sound.play('start');updateHUD();
 }
 const shoveCalls={floorSaw:'На пилу!',jet:'В огонь!',press:'Под молот!'};
+const failure={wheel:'Минус колесо',armor:'Борт пробит',weapon:'Оружие выбито'};
+const systems=[
+  [WHEELS,'Потеря колеса снижает скорость и ухудшает поворот','M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0M18 12a6 6 0 1 1-12 0 6 6 0 1 1 12 0M12 6v6l5 3m-5-3-5 3'],
+  [PLATES,'Без бронепластины борт получает больше урона','M12 2 3 6v5c0 5 4 9 9 11 5-2 9-6 9-11V6L12 2Zm2 1-5 9h6l-4 9'],
+  [WEAPON,'Оружие сломано, робот бьёт корпусом','M6 4h12l3 4v3h-8l-1 3-2-3H3V8Zm4 12 3 1-1 5H9Z']
+];
+function damageHUD(i,mask){
+  const el=$('damage'+i);
+  if(el.dataset.mask===String(mask))return;
+  el.dataset.mask=mask;
+  el.innerHTML=systems.map(([bits,title,path])=>{
+    const n=partCount(bits&mask);
+    if(!n)return '';
+    return '<span title="'+title+'" aria-label="'+title+'"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="'+path+'"/></svg>'+(n>1?'×'+n:'')+'</span>';
+  }).join('');
+}
 function updateHUD(){
   const frames=fight.frames;
   const current=frames[Math.max(0,Math.floor(time*HZ))]||frames.at(-1);
   for(const i of [0,1]){
+    damageHUD(i,current[i].lost);
+    const broken=fight.events.findLast(e=>e.side===i&&e.type==='break'&&e.t<=time&&e.t>time-1.17);
     const air=fight.events.findLast(e=>e.side===i&&e.type==='flip'&&e.t<=time&&e.t+e.duration>=time);
     const hit=fight.events.findLast(e=>e.side===i&&e.type==='hit'&&e.trap!=null&&e.t<=time&&e.t>time-1);
     const shove=fight.events.findLast(e=>e.side===i&&e.type==='shove'&&e.t<=time&&e.t>time-.6);
-    const status=hit?HAZARDS[hit.trap].name+' −'+hit.amount:current[i].hp===0?''
-      :shove?shoveCalls[HAZARDS[shove.trap].kind]:air?'Переворот'
+    const bash=(current[i].lost&WEAPON)&&fight.events.findLast(e=>e.side===i&&e.kind==='bash'&&e.type==='attack'&&e.t<=time&&e.t>time-.6);
+    const status=broken&&current[i].hp?failure[broken.kind]:hit?HAZARDS[hit.trap].name+' −'+hit.amount:current[i].hp===0?''
+      :shove?shoveCalls[HAZARDS[shove.trap].kind]:bash?'Таран':air?'Переворот'
       :current[i].shock?'Оглушение':current[i].ice?'Заморозка':current[i].boost?'Рывок':'';
     set('status'+i,status);
-    $('status'+i).classList.toggle('danger',!!hit);
+    $('status'+i).classList.toggle('danger',!!hit||!!broken);
     set('hp'+i,String(current[i].hp));
     $('bar'+i).style.transform='scaleX('+current[i].hp/100+')';
   }
@@ -210,8 +230,9 @@ $('rules').onclick=()=>dialog('Правила боя',
   '<p><b>1. Выберите робота.</b> На старте ваш боец слева. Во время боя его отмечают красная стрелка и кольцо. Кнопка со стрелками меняет соперника. Чтобы поменяться с ним местами, нажмите на его карточку.</p>'+
   '<p><b>2. Укажите ставку.</b> Можно ввести от 1 до 10 000 целых кредитов в пределах баланса. Коэффициент зависит от пары и рассчитан по пробным боям. Сумма «При победе» уже включает ставку.</p>'+
   '<p><b>3. Нажмите «В бой».</b> У каждого робота 100 единиц брони. Роботы сражаются сами. Первый, кто потеряет всю броню, проигрывает. Сильный удар может подбросить робота. Пока он кувыркается, он не может атаковать. После 17 секунд на таймере основные удары наносят двойной урон.</p>'+
-  '<p><b>4. Следите за ловушками.</b> Роботы стараются вытолкнуть соперника к жёлтой метке. Она загорается перед ударом. Пила выскакивает из пола и снимает 7 единиц брони. Огонь наносит 5 урона каждые 0,45 секунды, пока робот в пламени. Молот у борта снимает 12 и отбрасывает робота в центр. В ловушку может попасть и сам атакующий.</p>'+
-  '<p><b>5. Получите результат.</b> Если ваш боец победил, вы получаете ставку, умноженную на коэффициент. При поражении вы теряете ставку. Ускорение и пропуск не меняют исход. Повтор бесплатный.</p>'+
+  '<p><b>4. Следите за поломками.</b> Каждое потерянное колесо снижает скорость привода на 17% и замедляет поворот. Робота тянет в сторону повреждения. Без бронепластины он получает на 25% больше урона от атак в открытый борт и на 8% больше с другой стороны. Сломав оружие, робот атакует корпусом с разгона. Значки под шкалой показывают, что потеряно до конца боя.</p>'+
+  '<p><b>5. Следите за ловушками.</b> Роботы стараются вытолкнуть соперника к жёлтой метке. Она загорается перед ударом. Пила выскакивает из пола и снимает 7 единиц брони. Огонь наносит 5 урона каждые 0,45 секунды, пока робот в пламени. Молот у борта снимает 12 и отбрасывает робота в центр. В ловушку может попасть и сам атакующий.</p>'+
+  '<p><b>6. Получите результат.</b> Если ваш боец победил, вы получаете ставку, умноженную на коэффициент. При поражении вы теряете ставку. Ускорение и пропуск не меняют исход. Повтор бесплатный.</p>'+
   '<p>Демо-режим с виртуальными кредитами. Если на балансе останется меньше одного кредита, можно бесплатно добавить ещё 1 000.</p>');
 $('guide').onclick=()=>dialog('Способности',ROSTER.map((b,i)=>
   '<div class="entry"><img src="'+thumbs[i].toDataURL()+'" alt=""><div class="spec"><b>'+b.name+' · '+b.weapon+'</b><br>'+b.desc+'</div></div>').join(''));

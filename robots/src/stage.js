@@ -6,7 +6,10 @@ import {arena} from './arena.js';
 import {machines} from './machines.js';
 import {ROSTER,random} from './roster.js';
 import {texture,mesh,attach} from './parts.js';
-import {HZ,START} from './combat.js';
+import {HZ} from './combat.js';
+import {SCALE,BASE_START} from './hazards.js';
+import {WEAPON,partCount,flank} from './damage.js';
+import {wreckage} from './wreckage.js';
 
 const clamp=x=>Math.max(0,Math.min(x,1));
 const mix=(a,b,t)=>a+(b-a)*t;
@@ -46,6 +49,7 @@ export function createStage(canvas,overlay,thumbnails){
     g.addColorStop(0,'#000');g.addColorStop(.57,'#000f');g.addColorStop(.81,'#0008');g.addColorStop(1,'#0000');
     c.fillStyle=g;c.fillRect(0,0,128,128);
   });
+  const loose=wreckage(scene,models,shadow);
   const units=[-1,1].map(s=>{
     const shade=mesh(scene,new T.PlaneGeometry(3.9,3.6),new T.MeshBasicMaterial({map:shadow,transparent:true,depthWrite:false}));
     shade.rotation.order='YXZ';shade.rotation.x=-Math.PI/2;
@@ -85,7 +89,11 @@ export function createStage(canvas,overlay,thumbnails){
     const events=fight?fight.events.filter(e=>e.t<=time&&e.t>=time-1.6):[];
     const impacts=events.filter(e=>e.type==='hit');
     const end=fight?time-fight.end:-1;
-    const intro=active?ease((time+.69)/1.31):0;
+    const wide=fight?.destruction;
+    const intro=active?ease((time+.69)/(wide?.82:1.31)):0;
+    const reveal=wide?1-ease((time-.04)/1.58):0;
+    const opening=wide?ease((time+.66)/.66):0;
+    loose(pair,fight,time);
     const f=fight?fight.frames[Math.max(0,k)]:null;
     const u=fight?fight.frames[Math.max(0,k+1)]||f:null;
     const aspect=w/h,scale=Math.min(w/12.55,h/4.86);
@@ -107,17 +115,20 @@ export function createStage(canvas,overlay,thumbnails){
         return start+fract*Math.atan2(Math.sin(delta),Math.cos(delta));
       };
       const appear=active||reduced?0:1-ease((now-changed[i])/.38);
-      const x=active?read('x'):-dir*(START+.45*appear);
+      const x=active?mix(-dir*BASE_START,read('x'),wide?opening:1):-dir*(BASE_START+.45*appear);
       const z=active?read('z'):0;
       const y=active?read('rise'):0;
       const a=active?read('a'):(i?-Math.PI+.54:-.54)-dir*(.043*Math.sin(motion*.69)+appear*.37);
-      bot.animate(active?time:motion,wind*(1-swing),attack,dead,active?read('travel'):0,active?a-fight.frames[0][i].a:0);
+      const mask=f?.[i].lost||0;
+      const drag=partCount(mask&42)-partCount(mask&21);
+      const dip=drag*clamp(1-y*2)*(.056+.017*Math.sin(time*29));
+      bot.animate(active?time:motion,wind*(1-swing),attack,dead,active?read('travel'):0,active?a-fight.frames[0][i].a:0,mask);
       root.position.set(x,y+.014,z);
       ring.visible=active&&!dead;
       ring.position.set(x,.023,z);
       root.rotation.order='YXZ';root.rotation.y=a+Math.sin(d*24)*clamp(1-d/.27)*.11;
       root.rotation.z=active?angle('pitch')-.065*attack+(f[i].boost?.09:0):0;
-      root.rotation.x=active?angle('roll'):.008*Math.cos(motion*2+i);
+      root.rotation.x=active?angle('roll')+dip:.008*Math.cos(motion*2+i);
       // The mesh origin lies on the ground. Rotate around the actual chassis.
       pivot.set(0,-.68,0).applyQuaternion(root.quaternion);
       root.position.add(pivot);root.position.y+=.68;
@@ -145,13 +156,14 @@ export function createStage(canvas,overlay,thumbnails){
     const landscape=aspect>1;
     const span=Math.max(12.55,5.08*aspect);
     const previewHeight=span/aspect;
-    const duelWidth=Math.max(9.25,sep+5.8,aspect*(7.21+.76*Math.max(0,depth-1.37)+lift*.71));
+    const follow=Math.max(wide?10.3:9.25,sep+6.05,aspect*((wide?7.68:7.21)+.76*Math.max(0,depth-1.37)+.26*Math.max(0,depth-3.1)+lift*.71));
+    const duelWidth=mix(follow,Math.max(22.8,aspect*13.85),reveal);
     const startTilt=.197+.012*Math.sin(motion*.32);
     const overhead=ease((depth/Math.max(1,sep)-.54)*2.3);
-    const tilt=mix(startTilt,.652+.082*Math.sin(time*.7)+.18*ease((1.18-aspect)/.6)
+    const tilt=mix(startTilt,.652+reveal*.243+.082*Math.sin(time*.7)+.18*ease((1.18-aspect)/.6)
       +.205*overhead*(1-ease((end+.22)/.95))-.113*ease((end+.49)/.72),intro);
     const zoom=mix(previewHeight,duelWidth/aspect*(1-.073*ease((end+.76)/.72)),intro);
-    const distance=mix(13.18,13.43,intro);
+    const distance=mix(13.18,13.43+reveal*6.4+.46*Math.max(0,depth-4),intro);
     let yaw=active&&!reduced?.21*Math.sin(time*.67)+.15*Math.sin(time*.36):0;
     // Rotate towards the nearest broadside view so the wreck cannot hide the winner.
     if(end>-.15){
@@ -168,12 +180,17 @@ export function createStage(canvas,overlay,thumbnails){
     const pullUp=ease((end-.49)/.91)*(landscape?.68:0);
     const target=new T.Vector3(center.x*intro+shock*Math.sin(time*92),
       mix(1.11+shift,landscape?1.19-pullUp+lift*.51:1.08+lift*.36,intro)+shock*Math.cos(time*88),center.z*intro);
+    // With a longer run-up, perspective magnifies the nearer chassis.
+    // Nudge the focus towards it to keep its wheels in frame.
+    const lead=Math.min(1.39,depth*depth*Math.cos(tilt)/(4*distance))*intro*(1-ease((end+.15)/1.52));
+    target.x+=lead*Math.sin(yaw);
+    target.z+=lead*Math.cos(yaw);
     camera.position.set(0,distance*Math.sin(tilt),distance*Math.cos(tilt)).applyAxisAngle(up,yaw*intro).add(target);
     camera.aspect=aspect;camera.fov=2*Math.atan(zoom/(distance*2))*180/Math.PI;
     camera.lookAt(target);camera.updateProjectionMatrix();
     fragments(pair,fight,time);
-    traps(fight,time,camera);
-    walls(camera);renderer.render(scene,camera);
+    traps(fight,time,camera,opening);
+    walls(camera,mix(1,SCALE,opening));renderer.render(scene,camera);
     ctx.clearRect(0,0,w,h);
     effects({ctx,w,h,scale:active?w/duelWidth:scale,point,events,f,pair,time,now:motion,active});
   }
@@ -219,7 +236,8 @@ function effects({ctx:c,w,h,scale:s,point,events,f,pair,time,now,active}){
         gradient(...a,s*.36,'#ffecaf',.94);
       }
     }
-    if(id===1&&f?.[i].hp!==0){
+    const mask=f?.[i].lost||0;
+    if(id===1&&!(mask&WEAPON)&&f?.[i].hp!==0){
       const a=point(i,-.14,2.795,.781),b=point(i,-.14,2.795,-.781);
       const top=[(a[0]+b[0])*.5,Math.min(a[1],b[1])-s*.24*r()];
       arc(a,top,'#0873ff',s*.156);arc(top,b,'#0873ff',s*.156);
@@ -228,6 +246,21 @@ function effects({ctx:c,w,h,scale:s,point,events,f,pair,time,now,active}){
     if(f?.[i].ice||f?.[i].shock){
       const a=point(i,0,.91,0);gradient(...a,1.69*s,'#159cff',.48);
       arc(point(i,-.68,1,.4),point(i,.9,.61,.8),'#159bff',s*.54);
+    }
+    // Dragging a damaged axle leaves a short shower of sparks. Breached
+    // side armour exposes a hot grille, even after the initial flash.
+    if(mask&&f[i].hp){
+      const moving=f[i].move>2&&f[i].rise<.18;
+      for(const sign of [-1,1]){
+        if(mask&(sign>0?128:64))gradient(...point(i,-.23,.99,sign*1.02),s*.61,'#ff560d',.5+.18*Math.sin(time*18));
+        if(!moving||!(mask&(sign>0?42:21)))continue;
+        for(let j=0;j<7;j++){
+          const a=-.75-r()*.92,b=sign*(.94+r()*.13);
+          const p=point(i,a,.102,b),q=point(i,a-r()*.36,.02+.11*r(),b);
+          c.lineWidth=.9+r();c.strokeStyle=j%3?'#ff8b21':'#ffdf64';
+          c.beginPath();c.moveTo(...p);c.lineTo(...q);c.stroke();
+        }
+      }
     }
     if(f?.[i].hp<27){
       const dead=f[i].hp===0,p=point(i,-.54,1.32,.19);
@@ -241,7 +274,12 @@ function effects({ctx:c,w,h,scale:s,point,events,f,pair,time,now,active}){
   }
   for(const e of events){
     const i=e.side,dt=time-e.t,kind=e.kind;
-    if(e.type==='attack'&&dt<.32){
+    if(e.type==='break'&&dt<.4){
+      const origin=point(i,kind==='weapon'?.65:0,kind==='weapon'?1.5:kind==='armor'?1:.45,kind==='weapon'?0:flank(e.bit));
+      gradient(...origin,s*2.35,'#ff7909',1-dt*2.65);
+      gradient(...origin,s*1.08,'#fff6d8',1-dt*4);
+    }
+    if(e.type==='attack'&&dt<.32&&!(f[i].lost&WEAPON)){
       const target=point(1-i,0,1,0);
       if(kind==='arc'){
         for(const z of [-.78,.78])arc(point(i,-.14,2.73,z),target,'#197aff',.54*s);

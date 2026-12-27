@@ -1,18 +1,23 @@
 import * as T from 'three';
+import {WEAPON,heavyChassis,wheelBit,plateBit} from './damage.js';
 import {texture,paint,lit,dark,rubber,iron,silver,blade,gold,black,white,group,mesh,box,cyl,bar,plate,batch,glow} from './parts.js';
 
 const both=[-1,1],pi=Math.PI;
 function wheel(p,x,r,outer,m,tread,drive){
-  // Separate hubs rotate with distance travelled. The tread stays on the chassis.
-  const y=r+.008;
-  cyl(p,rubber,x,y,0,r,.465,'z',24);
+  const y=r+.008,bit=wheelBit(x,outer);
+  // A bare axle stays behind when the tyre, rim and rotating hub come off.
+  cyl(p,iron,x,y,0,r*.31,.344,'z',10);
+  cyl(p,silver,x,y,.169*outer,r*.15,.105,'z',8);
+  const hub=group(drive.root,x,y,outer*.91);
+  drive.parts.set(bit,hub);
+  drive.wheels.push({hub,r,outer});
+  cyl(hub,rubber,0,0,0,r,.465,'z',24);
   for(let i=0;i<20;i++){
     const a=pi*i/10;
-    box(p,tread?dark:rubber,x+r*Math.cos(a),y+r*Math.sin(a),0,.064,.097,.475).rotation.z=a;
+    box(hub,tread?dark:rubber,r*Math.cos(a),r*Math.sin(a),0,.064,.097,.475).rotation.z=a;
   }
-  cyl(p,dark,x,y,.241*outer,r*.805,.04,'z',16);
-  const hub=group(drive.root,x,y,outer*.91);
-  drive.wheels.push({hub,r,outer});
+  cyl(hub,dark,0,0,.241*outer,r*.805,.04,'z',16);
+  cyl(hub,iron,0,0,-.243*outer,r*.52,.035,'z',10);
   cyl(hub,m,0,0,.265*outer,r*.67,.055,'z',12);
   cyl(hub,iron,0,0,.301*outer,r*.525,.044,'z',12);
   cyl(hub,silver,0,0,.337*outer,r*.26,.044,'z',8);
@@ -23,11 +28,14 @@ function wheel(p,x,r,outer,m,tread,drive){
 function tracks(p,sign,m,heavy,drive){
   const track=group(p,0,0,sign*.91);
   if(heavy){
-    box(track,dark,0,.4,0,1.52,.68,.44);
+    const belt=group(drive.root,0,0,sign*.91);
+    drive.belts.push({belt,mask:sign>0?42:21});
+    box(track,dark,0,.4,-sign*.135,1.52,.46,.165);
     for(const x of [-.77,0,.77])wheel(track,x,.36,sign,m,true,drive);
     for(let i=0;i<11;i++)for(const y of [.04,.7])
-      box(track,rubber,i*.145-.725,y,0,.13,.09,.49);
-    for(let i=0;i<4;i++)cyl(track,iron,i*.37-.55,.63,sign*.26,.092,.03,'z',10);
+      box(belt,rubber,i*.145-.725,y,0,.13,.09,.49);
+    for(let i=0;i<4;i++)cyl(belt,iron,i*.37-.55,.63,sign*.26,.092,.03,'z',10);
+    batch(belt);
   }else{
     for(const x of [-.71,.71])wheel(track,x,.44,sign,m,false,drive);
     box(track,iron,0,.505,0,.46,.39,.39,.053);
@@ -35,7 +43,7 @@ function tracks(p,sign,m,heavy,drive){
   }
 }
 function hull(p,b,m,lamp,drive){
-  const heavy=['axe','ram','hammer','fire','drill'].includes(b.id);
+  const heavy=heavyChassis(b.id);
   const width=heavy?1.77:1.6;
   box(p,dark,0,.46,0,2.18,.49,width,.13);
   // Undertray, transmission, axles and skids are visible during a rollover.
@@ -64,13 +72,20 @@ function hull(p,b,m,lamp,drive){
     tracks(p,s,m,heavy,drive);
     // Fenders, cut-out side plates, bolt heads and striped livery.
     const z=s*.92;
-    plate(p,m,[[-1.21,.84],[-.99,1.15],[-.44,1.2],[.76,1.15],[1.15,.88],[1.05,.8],[-1.1,.78]],.56,z);
-    box(p,dark,-.075,.792,z+s*.24,1.96,.07,.11);
-    plate(p,iron,[[-.56,.86],[-.42,1.125],[.36,1.115],[.54,.86]],.036,z+s*.294);
-    for(let i=0;i<6;i++)box(p,black,i*.119-.31,.987,z+s*.318,.062,.17,.025).rotation.z=-.34;
-    for(const x of [-1,-.51,.49,1])cyl(p,silver,x,.9,z+s*.301,.034,.035,'z',6);
-    for(let i=0;i<3;i++)box(p,b.id==='hammer'?dark:white,.571+i*.114,1.016,z+s*.30,.055,.195-i*.023,.022).rotation.z=.51;
-    const label=mesh(p,new T.PlaneGeometry(.5,.244),number,-.793,1.003,z+s*.307);if(s<0)label.rotation.y=pi;
+    const cover=group(drive.root);
+    drive.parts.set(plateBit(s),cover);
+    // Exposed heat exchanger and copper lines under the removable fender.
+    box(p,black,-.17,.933,s*.826,1.72,.314,.208,.035);
+    for(let i=0;i<9;i++)box(p,iron,i*.137-.71,.963,s*.938,.068,.288,.116).rotation.z=-.23;
+    for(const dy of [.903,1.034])bar(p,gold,[-.84,dy,s*1.013],[.584,dy,s*1.013],.027);
+    plate(cover,m,[[-1.21,.84],[-.99,1.15],[-.44,1.2],[.76,1.15],[1.15,.88],[1.05,.8],[-1.1,.78]],.56,z);
+    box(cover,dark,-.075,.792,z+s*.24,1.96,.07,.11);
+    plate(cover,iron,[[-.56,.86],[-.42,1.125],[.36,1.115],[.54,.86]],.036,z+s*.294);
+    for(let i=0;i<6;i++)box(cover,black,i*.119-.31,.987,z+s*.318,.062,.17,.025).rotation.z=-.34;
+    for(const x of [-1,-.51,.49,1])cyl(cover,silver,x,.9,z+s*.301,.034,.035,'z',6);
+    for(let i=0;i<3;i++)box(cover,b.id==='hammer'?dark:white,.571+i*.114,1.016,z+s*.30,.055,.195-i*.023,.022).rotation.z=.51;
+    const label=mesh(cover,new T.PlaneGeometry(.5,.244),number,-.793,1.003,z+s*.307);if(s<0)label.rotation.y=pi;
+    batch(cover);
     box(p,m,.79,.93,s*.736,.705,.46,.45,.07).rotation.z=-.36;
     box(p,dark,1.06,.8,s*.8,.18,.22,.35,.025).rotation.z=-.36;
     box(p,lamp,1.149,.805,s*.8,.021,.063,.235).rotation.z=-.36;
@@ -184,6 +199,7 @@ function bumper(p,m){
   }
 }
 function drills(base,arm,m){
+  box(arm,iron,1.14,1.192,0,.187,.241,1.32,.031);
   for(const s of both){
     const z=.627*s;
     cyl(base,iron,.504,1.192,z,.345,1.2,'x',10);
@@ -242,28 +258,33 @@ export function robot(bot){
   const m=paint(bot.color),id=bot.id;
   const cold=['arc','gun','ice','drill'].includes(id);
   const lamp=lit(cold?0xb1ffff:0xffe6a1),neon=cold?0x00bdff:0xff430a;
-  const drive={root,wheels:[]};
+  const gear=group(root);
+  gear.add(arm,other);
+  const drive={root,wheels:[],belts:[],parts:new Map([[WEAPON,gear]])};
   hull(base,bot,m,lamp,drive);
   switch(id){
     case 'axe':case 'hammer':swingArm(base,arm,m,lamp,id==='hammer');break;
-    case 'arc':coils(base,m,lamp);break;
+    case 'arc':coils(arm,m,lamp);break;
     case 'saw':saw(base,arm,m);break;
-    case 'ram':bumper(base,m);break;
+    case 'ram':bumper(arm,m);break;
     case 'drill':drills(base,arm,m);break;
     case 'claw':claws(base,arm,m,1);claws(base,other,m,-1);break;
     default:turret(base,arm,m,lamp,id);
   }
+  if(id==='claw')box(gear,iron,.602,.653,0,.18,.213,1.85,.022);
   [base,arm,other].forEach(batch);
   const glows=[];
   for(const s of both){
     glows.push(glow(root,1.28,.94,.301*s,neon,.98,.44,.89));
     if(id==='arc'){
-      glows.push(glow(root,-.13,2.63,.75*s,neon,1.76,1.51,.92));
-      glows.push(glow(root,.017,2.11,.70*s,neon,1.33,1.5,.65));
+      glows.push(glow(gear,-.13,2.63,.75*s,neon,1.76,1.51,.92));
+      glows.push(glow(gear,.017,2.11,.70*s,neon,1.33,1.5,.65));
     }
   }
   if(['gun','fire','ice'].includes(id))glows.push(glow(arm,2.054,0,0,neon,1.13));
-  const animate=(t,wind=0,hit=0,dead=false,travel=0,turn=0)=>{
+  const animate=(t,wind=0,hit=0,dead=false,travel=0,turn=0,lost=0)=>{
+    for(const [bit,obj] of drive.parts)obj.visible=!(lost&bit);
+    for(const {belt,mask} of drive.belts)belt.visible=!(lost&mask);
     for(const {hub,r,outer} of drive.wheels)hub.rotation.z=-(travel+outer*.91*turn)/r;
     for(const g of glows)g.visible=!dead;
     lamp.color.set(dead?0x382a23:cold?0xb1ffff:0xffe6a1);
@@ -277,5 +298,5 @@ export function robot(bot){
     }
   };
   animate(0);
-  return {root,animate};
+  return {root,animate,parts:drive.parts};
 }

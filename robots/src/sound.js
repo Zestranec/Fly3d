@@ -40,6 +40,14 @@ export class Sound {
     };
     if(type==='click'){sweep(940,320,.085,.29);sweep(1200,330,.058,.5,'noise')}
     if(type==='start'){sweep(410,110,.48,.25,'triangle');sweep(122,43,.71,.83);sweep(4000,400,.54,.42,'noise')}
+    if(type==='break'){
+      const heavy=kind==='weapon';
+      sweep(heavy?310:550,70,.36,.33,'triangle');
+      sweep(7600,460,.48,.84,'noise');
+      sweep(heavy?1100:1820,heavy?380:900,.58,.21,'triangle',.043);
+      if(kind==='wheel')sweep(214,49,.31,.52,'sine',.22);
+      else sweep(4500,160,.41,.38,'noise',.13);
+    }
     if(type==='arm'){
       sweep(810,810,.092,.073,'triangle');sweep(1080,1080,.092,.084,'triangle',.1);
     }
