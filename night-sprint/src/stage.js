@@ -1,4 +1,6 @@
 import * as T from 'three';
+import {studio} from './studio.js';
+import {finishPost} from './finish.js';
 import {shutter} from './speed.js';
 import {effects} from './effects.js';
 import {driver} from './driver.js';
@@ -12,10 +14,12 @@ export function stage(canvas) {
   const renderer=new T.WebGLRenderer({canvas,antialias:true,powerPreference:'high-performance',alpha:false});
   const scene=new T.Scene(),world=new T.Group();
   scene.add(world);
+  const bay=studio(renderer);
   const director=new Director(), camera=director.camera;
-  const sky=stadium(scene,world);
+  renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFSoftShadowMap;
+  const light=stadium(scene,world),flag=finishPost(world);
   const reflection=new T.WebGLRenderTarget(1,1);
-  const {mat,asphalt,base}=road(scene,reflection);
+  const {mat,asphalt,base,shadows}=road(scene,reflection);
   const fx=effects(scene),cache=[],expose=shutter(renderer);
   const low=matchMedia('(pointer:coarse)').matches;
   let person,personKey,cars=[], lastSize='',quality=low?1.12:1.5;
@@ -30,7 +34,7 @@ export function stage(canvas) {
     renderer.getDrawingBufferSize(mat.uniforms.screen.value);
   }
   function remove(group){
-    world.remove(group);
+    group.removeFromParent();
     const resources=new Set();
     group.traverse(m=>{
       if(m.isMesh)resources.add(m.geometry);
@@ -45,6 +49,7 @@ export function stage(canvas) {
     const item=makeCar(car);
     if(cache[id])remove(cache[id].car.group);
     cache[id]={key,car:item};
+    item.group.traverse(m=>{if(m.isMesh && !m.material.transparent){m.castShadow=true;m.receiveShadow=true}});
     world.add(item.group);
     return item;
   }
@@ -52,45 +57,54 @@ export function stage(canvas) {
     fit();
     const wet=TRACKS[weather].wet;
     mat.uniforms.wet.value=wet;
-    scene.fog.density= .005+.0024*wet;
-    sky.position.copy(camera.position);
-    base.visible=asphalt.visible=false;
-    world.scale.y=-1;
-    fx.update(0,camera,t);
-    renderer.setRenderTarget(reflection);
-    renderer.render(scene,camera);
-    world.scale.y=1;
-    base.visible=asphalt.visible=true;
+    const p=order?.find(p=>p.i===director.anchor)??order?.[0];
+    light(camera,wet,p);flag(t,plan);
+    shadows.material.opacity=.58-.42*wet;
+    if(wet>0) {
+      shadows.visible=base.visible=asphalt.visible=false;
+      world.scale.y=-1;world.position.y=(p?.y??0)*2;
+      fx.update(0,camera,t);
+      renderer.shadowMap.autoUpdate=false;
+      renderer.setRenderTarget(reflection);
+      renderer.render(scene,camera);
+      renderer.shadowMap.autoUpdate=true;
+      world.scale.y=1;world.position.y=0;
+      shadows.visible=base.visible=asphalt.visible=true;
+    }
     fx.update(wet,camera,t,order,plan);
     renderer.setRenderTarget(null);
     expose(scene,camera,order && !close && director.mode!==9 ? order.find(p=>p.i===director.anchor) : null);
   }
   return {
-    preview(car,weather,rect,angle,pilot,kit,focus) {
+    preview(car,weather,rect,angle,pilot,kit,focus,plate,tuning) {
       const key=JSON.stringify([pilot,kit,car.number]);
       if(personKey!==key){
         if(person)remove(person);
         person=driver(kit,pilot,car.number);
-        personKey=key;world.add(person);
+        personKey=key;bay.rig.add(person);
+        person.traverse(m=>{if(m.isMesh&&!m.material.transparent){m.castShadow=true;m.receiveShadow=true}});
       }
-      person.visible=true;person.userData.idle(performance.now()/1000);
+      person.visible=!plate&&!tuning;person.userData.idle(performance.now()/1000);
       const current=model(0,{...car,color:colors[car.paint]});
       cache.forEach(m=>m.car.group.visible=m.car===current && !focus);
-      current.move({x:56,z:66.7,yaw:-.52,steer:-.089,s:0,pitch:0,roll:0,brake:false});
-      if(focus){
+      if(current.group.parent!==bay.rig)bay.rig.add(current.group);
+      current.move({x:-24,z:68.9,yaw:-.52,steer:-.089,s:0,pitch:0,roll:0,brake:false});
+      if(plate){
+        director.plate(rect,current.group);
+      }else if(focus){
         director.portrait(rect,angle+.799,person.position);
       }else{
-        director.hero(rect,angle+.52);
-        camera.position.x+=56; camera.position.z-=3.3;
+        director.hero(rect,angle+.52,tuning);
+        camera.position.x-=24; camera.position.z-=1.1;
       }
-      render(weather,performance.now()/1000);
+      fit();bay.render(camera);
     },
     prepare(plan) {
       if(person)person.visible=false;
       fx.prepare(plan);
       const spec=gridCars(plan.config);
       cars=spec.map((c,i)=>model((i+3-plan.config.pilot)%3,c));
-      cars.forEach(car=>car.group.visible=true);
+      cars.forEach(car=>{world.add(car.group);car.group.visible=true});
     },
     race(plan,order,t,dt,cut,close=false) {
       for(const p of order)cars[p.i].move(p);

@@ -41,12 +41,20 @@ for(const [name,engine,settings] of tests) {
       await page.setViewportSize({width:1366,height:768});
     }
     await click('#garage');await page.fill('#carName','Вихрь');await page.fill('#carNo','33');
+    await click('#shape button:last-child');await click('#scheme button:last-child');
+    await click('#accent button:nth-child(4)');await click('#rims button:last-child');await page.fill('#plate','НЕ ДОГОНИШЬ😜');
+    await page.waitForTimeout(140);await shot('plate');
     await click('#paints button:nth-child(3)');await click('#wing');await click('#save');await visible('#selection');
     await open();
     assert.equal(await page.textContent('#name'),'Вихрь');
     assert.equal(await page.textContent('#number'),'№33');
     const editKit=async()=>{
-      await click('#garage');await click('#garageTabs button:last-child');
+      await click('#garage');
+      assert.equal(await page.inputValue('#plate'),'НЕ ДОГОНИШЬ😜');
+      for(const [id,k] of [['scheme',3],['accent',3],['rims',2]])
+        assert.equal(await page.getAttribute('#'+id+' [aria-pressed=true]','value'),String(k));
+      assert.equal(await page.getAttribute('#shape [aria-pressed=true]','value'),'3');
+      await click('#garageTabs button:last-child');
       await click('#team button:nth-child(2)');
     };
     await editKit();
@@ -96,11 +104,23 @@ for(const [name,engine,settings] of tests) {
     }
     for(const kind of ['spin','off']){
       await open('?debug&seed=2&case='+kind+'&speed=3');
+      await page.evaluate(()=>{
+        const initialReadout=new MutationObserver(()=>{
+          if(!document.getElementById('live').hidden){
+            window.gridSpeed=document.getElementById('mySpeed').textContent;
+            initialReadout.disconnect();
+          }
+        });
+        initialReadout.observe(document.getElementById('mySpeed'),{childList:true});
+      });
       await click('#sound');await click('#free');
       await visible('#gauge');await visible('#map');
       assert.equal(await page.locator('#markers .badge').count(),3);
       assert.match(await page.textContent('#gear'),/^[1-6]$/);
-      assert.ok(Number(await page.textContent('#mySpeed'))>30);
+      assert.equal(await page.evaluate(()=>window.gridSpeed),'0');
+      assert.equal(await page.locator('#lights b').count(),5);
+      await page.waitForFunction(()=>Number(document.getElementById('mySpeed').textContent)>30);
+      assert.ok(!await page.isVisible('#lights'));
       const initial=await page.getAttribute('#markers g[data-car="0"]','transform');
       await visible('#cinema');await page.waitForTimeout(410);
       assert.notEqual(await page.getAttribute('#markers g[data-car="0"]','transform'),initial);

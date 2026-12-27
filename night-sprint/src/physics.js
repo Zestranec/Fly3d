@@ -1,141 +1,158 @@
 import {TRACKS} from './model.js';
 import {DRIVE} from './scenario.js';
+import {track,LAP} from './circuit.js';
+export {track,LAP};
 
 const PI=Math.PI, TAU=2*PI;
-export const R=70, STRAIGHT=185, LAP=2*STRAIGHT+TAU*R, EDGE=9;
+export const EDGE=9;
 export const clamp=(v,min=0,max=1)=>Math.min(max,Math.max(min,v));
 export function ease(a,b,x) {
   const k=clamp((x-a)/(b-a));
   return k*k*(3-2*k);
 }
 function pulse(a,b,c,d,x) {return ease(a,b,x)-ease(c,d,x)}
+export const runoff=s=>12*pulse(199,244,319,350,s);
 
-// Local +X is forward, +Z is the outside of the track. Start halfway down a straight.
-export function track(s,lane=0) {
-  const u=((s+STRAIGHT/2)%LAP+LAP)%LAP, side=u>=LAP/2?-1:1;
-  const h=u%(LAP/2), a=Math.max(0,(h-STRAIGHT)/R);
-  const r=R+lane;
-  return {x:side*(Math.min(h,STRAIGHT)-STRAIGHT/2+r*Math.sin(a)),
-    z:side*r*Math.cos(a),yaw:a+(side===1?0:PI),turn:h>STRAIGHT};
+// Integrate a standing start along the measured centreline. A forward
+// acceleration pass and a backwards brake pass link successive apex speeds.
+// The sprint is time-scaled to the same 19 s driving window in all weathers.
+const pace={};
+for(const [weather,{wet,grip}] of Object.entries(TRACKS)){
+  const v=[0],time=[0];
+  for(let i=1;i<=LAP;i++){
+    const corner=Math.sqrt(35*grip/Math.abs(track(i).curve));
+    v.push(Math.min(54-wet*3,corner,Math.sqrt(v[i-1]**2+24*grip)));
+  }
+  for(let i=LAP-1;i>0;i--)v[i]=Math.min(v[i],Math.sqrt(v[i+1]**2+38*grip*grip));
+  for(let i=1;i<=LAP;i++)time.push(time[i-1]+2/(v[i]+v[i-1]));
+  const mult=time[LAP]/DRIVE;
+  pace[weather]=seconds=>{
+    const t=seconds*mult;
+    if(t<=0)return 0;
+    if(t>=time[LAP])return LAP+v[LAP]*(t-time[LAP]);
+    let a=0,b=LAP;
+    while(b-a>1){
+      const m=(a+b)>>1;
+      if(time[m]>t)b=m;else a=m;
+    }
+    const dt=t-time[a];
+    return a+dt*(v[a]+.5*(v[b]-v[a])*dt/(time[b]-time[a]));
+  };
 }
 
-// Continuous run-off outside the second straight. Mesh and barriers use
-// exactly the same profile. The normal track limits remain at ±9 m.
-export const runoff=s=>12*pulse(305,348,433,480,s);
-
-// A shared speed curve integrated over a lap. Wet braking begins earlier.
-// Shifts in time encode local pace differences, preserving positive speed at the line.
-function roadTime(t,wet) {
-  const w=2*TAU/DRIVE, phase=wet*.34;
-  return LAP/DRIVE*(t+(.245+.052*wet)*(Math.sin(w*t+phase)-Math.sin(phase))/w);
-}
-function run(c,t,wet) {
+function run(c,t,wet,road) {
+  if(t<=0)return 0;
   const thunder=c.i===0, comet=c.i===1;
-  const attack=thunder ? .19-.092*wet : comet ? -.035 : -.096;
-  const start=(attack+c.launch)*pulse(0,2.7,3.8,7.9,t);
-  const curve=thunder ? .127-.225*wet : comet ? .105*wet : .085;
-  const entry=curve*pulse(2.4,4.5,5,7.6,t);
-  const chase=c.attack*pulse(4.5,8.5,10,14.4,t);
-  const late=thunder ? -.10*wet : comet ? .043 : -.082;
-  const draft=late*pulse(9,12.5,13.8,15.70,t);
-  const mistake=c.error ? -.24*pulse(9.2,11.8,12.2,15.6,t) : 0;
+  const wheelspin=thunder && c.clutch<.105+.14*wet;
+  const reaction=(thunder?.045:comet?.095:.145)+.24*c.launch+(wheelspin?.12:0);
+  if(t<=reaction)return 0;
   const gain=DRIVE-(c.finish??DRIVE);
-  const advance=gain*(.63*ease(2.1+c.move,13.9,t)+.37*ease(9+c.move,15.7,t));
-  const exit=c.finish===null ? 0 : (1-.7*ease(1.45,3,gain))*c.kick*pulse(10.2,c.finish-2.85,c.finish-2.8,c.finish,t);
-  // Different braking and exit points on the two turns. In the middle
-  // stint the pilot who got away cleanly can give the position back.
-  const counter=-c.attack*(.94-.48*ease(1.3,2.7,gain))*pulse(9.1,11.86,12.2,15.38,t);
-  let time=t+start+entry+chase+draft+mistake+advance-exit+counter;
+  const launch=(thunder?.152-.10*wet:comet?.035:-.025)+.46*c.launch-(wheelspin?.143:0);
+  const start=-reaction*(1-ease(2,5,t))+launch*pulse(0,2.65,3.8,5.75,t);
+  // Grom stays on the throttle into the braking zone, carries too much
+  // speed in the wet. Kometa comes off the brakes early and drives out.
+  const dive=thunder?.149:comet?-.058:-.01;
+  const exit=thunder?-.08-.23*wet:comet?.095+.16*wet:.056;
+  const early=dive*pulse(2.31,3.32,3.48,4.6,t)+exit*pulse(3.88,5.35,6.65,8.43,t);
+  const attack=c.attack*pulse(4.4,7.19,7.4,10.64,t);
+  const defense=dive*pulse(8.76,9.82,10.1,11.44,t)+exit*pulse(10.21,11.64,12.86,14.18,t);
+  const error=c.error ? -(thunder?.35:.23)*pulse(9.2,11.8,12.2,15.6,t) : 0;
+  const advance=gain*(.57*ease(2.7+c.move,11.3,t)+.43*ease(8.51+c.move,15.55,t));
+  const counter=-c.attack*.69*pulse(8.5,11.65,12.4,15.55,t);
+  // Molniya gives up the lead for a tow, then pulls out on the last climb.
+  const timing=thunder?.07:comet?.026:-.08;
+  const wait=c.i===2 && c.finish ? .30*(1-ease(.5,1.9,gain))+.16 : 0;
+  const kick=c.finish ? (wait+c.kick*.39)*pulse(10.32,c.finish-3.68,c.finish-3.45,c.finish,t):0;
+  let time=t+start+early+attack+defense+advance+counter+error+timing*pulse(12.55,14.25,14.8,15.64,t)-kick;
   if(c.impact && c.slot>=0) {
     const d=t-c.impact;
-    // The inside car catches the right rear quarter, then lifts briefly.
-    const delta=c.slot===0?-.049+.045*Math.min(d,0)-.12*ease(0,1.1,d):0;
-    time+=(t+delta-time)*pulse(-4.6,-.53,.1,4.7,d);
-    if(c.spin) time-=1.03*pulse(0,2.38,2.6,8.85,d);
+    const delta=c.slot===0?-.048+.042*Math.min(d,0)-.12*ease(0,1.1,d):0;
+    time+=(t+delta-time)*pulse(-4.25,-.53,.1,5.65,d);
+    if(c.spin) time-=.93*pulse(0,2.38,2.6,8.7,d);
   }
-  // Intersect two longitudinal paths on the back straight for a glancing touch.
-  if(c.touch>=0) time+=(t+.13-time)*pulse(5.2,9,9.12,13,t);
-  return roadTime(time,wet);
+  if(c.touch>=0) time+=(t+.08-time)*pulse(5.2,8.4,8.56,13.7,t);
+  return road(time);
 }
 
-function line(c,t,wet) {
-  const apex=pulse(1,4.7,5.25,8.6,t)+pulse(10.3,14,14.6,17.8,t);
-  let lateral=c.slot*3.27+1.35-(3.15-wet)*apex;
-  if(c.i===0) lateral+=wet*.64*apex;
-  if(c.i===1) lateral-=.38*apex;
-  if(c.i===2) lateral-=.42*pulse(13.9,15.5,16,18.3,t);
-  if(c.impact && c.slot>=0) {
+// A shared lane reservation keeps cars apart whenever they are alongside.
+// With clear air they can use the full width, brake on the outside and cut
+// towards the apex. A trailing driver can pull into another car's wake.
+function line(plan,c,t,s,wet,road) {
+  const slot=c.slot;
+  const entry=track(s+21).curve,here=track(s).curve;
+  const corner=clamp(-here*20+entry*9,-1,1);
+  const base=3.36*slot+corner*1.12*ease(0,25,s);
+  if(c.impact && slot>=0 && t>c.impact-1.42 && t<c.impact+3.9) {
     const d=t-c.impact;
-    const contact=c.slot===0 ? 1.95 : 4.045;
-    lateral+=(contact-lateral)*pulse(-1.32,-.035,.035,.83,d);
-    if(c.slot===0) lateral-=.65*pulse(.02,.77,.96,2,d);
-    else if(c.spin) lateral+=(6.13-lateral)*pulse(.035,.57,2.14,3.8,d);
+    const hit=slot===0 ? 1.63 : 3.75;
+    let lane=base+(hit-base)*pulse(-1.42,-.22,.16,1.45,d);
+    if(slot===0) lane-=.19*pulse(-1.3,-.56,-.39,0,d)+.69*pulse(.13,.96,1.31,2.52,d);
+    else if(c.spin) lane+=(5.96-lane)*pulse(.16,.76,2.24,3.9,d);
+    return lane;
   }
-  if(c.touch>=0) lateral+=(c.touch===0?1:-1)*.579*pulse(7.5,9,9.1,9.96,t);
-  return lateral;
+  if(c.touch>=0) {
+    const touch=(c.touch===0?-2.25:-.12);
+    return base+(touch-base)*pulse(6.9,8.4,8.57,9.7,t);
+  }
+  if(t<.2 || c.crash!==null || (c.impact && slot===-1))return base;
+  let free=1,toward=0,weight=0,gap=Infinity;
+  for(const other of plan.cars)if(other!==c) {
+    if(other.crash!==null)free*=1-ease(other.crash-1.42,other.crash-.4,t);
+    const dist=run(other,t,wet,road)-s;
+    free=Math.min(free,ease(9,c.i===2?20:24,Math.abs(dist)));
+    if(c.i===2 && dist>0 && other.crash===null && !other.impact){
+      const w=ease(0,7,dist)*Math.exp(-dist/7);
+      gap=Math.min(gap,dist);toward+=w*line(plan,other,t,s+dist,wet,road);weight+=w;
+    }
+  }
+  let wanted=corner*(c.i===1?3.15:c.i===2?2.45:3.85);
+  if(c.i===0)wanted-=corner*(.72+wet*2.7)*pulse(3.54,4.32,4.6,5.93,t);
+  if(c.i===1)wanted+=corner*.96;
+  if(c.i===2 && weight>0) {
+    const tow=(1-ease(23,43,gap))*ease(5.5,10,gap)*(1-ease(15.15,16.3,t));
+    wanted+=(toward/weight-wanted)*tow;
+  }
+  const release=c.impact ? 1-pulse(c.impact-2.85,c.impact-1.42,c.impact+3.9,c.impact+5,t):1;
+  return base+(wanted-base)*free*release*ease(.24,2.56,t);
 }
-
-// Reduce lane spacing when the track ahead is clear. All cars reserve their
-// side of a pass before closing to within a car length. The middle car holds
-// the line. Outside cars can follow its wake on either straight.
-function racingLine(plan,c,t,wet) {
-  const preferred=line(c,t,wet);
-  if(c.impact && (c.slot===1 || c.slot===-1))return preferred;
-  if(!c.slot || c.crash!==null || t<1 || c.touch>=0 && t>=7 && t<=10) return preferred;
-  const middle=plan.cars.find(other=>other.slot===0);
-  const delta=run(middle,t,wet)-run(c,t,wet);
-  let freedom=ease(6,23,Math.abs(delta))*ease(1,4.2,t);
-  if(c.touch>=0) freedom*=1-pulse(5,7,10,12,t);
-  // A driver cannot cross the centre when another car is directly alongside.
-  const far=plan.cars.find(other=>other.slot===-c.slot);
-  freedom*=.57+.43*ease(7,22,Math.abs(run(far,t,wet)-run(c,t,wet)));
-  const tow=c.i===2 && delta>0 ? .98 : .64;
-  return preferred+(line(middle,t,wet)-preferred)*freedom*tow;
-}
-
-function position(plan,c,t,wet) {
-  const dt=c.crash===null ? -1 : t-c.crash;
-  let lane=racingLine(plan,c,t,wet), s, slip=0;
-  if(dt>0 && c.impact && c.slot===1) {
-    // Gravel scrubs speed and rotates the car, which stays off the track.
-    const u=clamp(dt/2.5);
-    lane=4.045+12.75*(1-(1-u)**1.85);
-    s=run(c,c.crash+2.5*(u-.5*u*u),wet);
+function position(plan,c,t,wet,road) {
+  const dt=c.crash===null?-1:t-c.crash;
+  const off=c.impact && c.slot===1;
+  const duration=off?2.48:2.08;
+  const u=clamp(dt/duration);
+  const at=dt>0?c.crash+duration*(u-.5*u*u):t;
+  const s=run(c,at,wet,road);
+  let lane=line(plan,c,at,s,wet,road),slip=0;
+  if(dt>0 && off) {
+    lane=3.75+12.75*(1-(1-u)**1.85);
     slip=-1.24*ease(0,1.75,dt)+.13*ease(1.75,2.5,dt);
   } else if(dt>0) {
-    // Smooth braking to rest, first running wide, then rebounding off the rail.
-    const impact=ease(0,1.35,dt);
-    const sign=c.slot;
-    lane=lane*(1-impact)+sign*((c.spin?6.49:6.96)+.8*ease(1.84,2.38,dt))*impact;
-    const q=Math.min(1,dt/2.34);
-    s=run(c,c.crash+2.34*(q-.5*q*q),wet);
-    slip=-sign*(c.spin ? 3.28*ease(.84,2.34,dt) : .48*pulse(.2,1.29,1.35,1.98,dt));
+    const impact=ease(0,1.24,dt);
+    lane=lane*(1-impact)+c.slot*((c.spin?6.18:6.66)+.63*ease(1.84,2.38,dt))*impact;
+    slip=-c.slot*(c.spin ? 3.28*ease(.84,2.34,dt) : .48*pulse(.2,1.29,1.35,1.98,dt));
   } else {
-    s=run(c,t,wet);
     if(c.impact && c.slot===1 && c.spin) slip=-TAU*ease(.24,2.41,t-c.impact);
-    if(c.error) slip=(c.slot===1?-1:1)*.105*pulse(9.9,10.48,10.56,11.31,t);
+    if(c.error)slip=(c.slot===1?-1:1)*.105*pulse(9.9,10.48,10.56,11.31,t);
   }
   return {...track(s-2.33,lane),s,lane,slip};
 }
-
 export function pose(plan,c,t) {
-  const {wet,grip}=TRACKS[plan.config.weather], h=.035;
-  const p=position(plan,c,t,wet), a=position(plan,c,t-h,wet), b=position(plan,c,t+h,wet);
-  const speed=Math.hypot(b.x-a.x,b.z-a.z)/(2*h);
+  const {wet,grip}=TRACKS[plan.config.weather],h=.035,road=pace[plan.config.weather];
+  const p=position(plan,c,t,wet,road),a=position(plan,c,t-h,wet,road),b=position(plan,c,t+h,wet,road);
+  const speed=t<=0?0:Math.hypot(b.x-a.x,b.z-a.z,b.y-a.y)/(2*h);
   const accel=(b.s+a.s-2*p.s)/(h*h);
-  const dt=c.crash===null ? -10 : t-c.crash;
-  // Side impulse precedes rotation. Steering into the skid too early would
-  // swing the rear quarter through the other car before the contact.
-  const steering=c.impact && c.slot>=0 ? 1-pulse(-.16,-.04,.105,.28,t-c.impact) : 1;
-  p.yaw+=p.slip-steering*Math.atan2(b.lane-a.lane,Math.max(.5,b.s-a.s));
-  const bend=(p.s+STRAIGHT/2+LAP)%(LAP/2);
-  const turn=pulse(STRAIGHT,STRAIGHT+15,LAP/2-15,LAP/2,bend)*clamp(speed/30);
+  const dt=c.crash===null?-10:t-c.crash;
+  const steering=c.impact && c.slot>=0 ? 1-pulse(-.8,-.52,.105,.28,t-c.impact) : 1;
+  const roadYaw=p.yaw;
+  p.yaw+=p.slip-steering*Math.atan2(b.lane-a.lane,Math.max(.48,Math.hypot(b.x-a.x,b.z-a.z)));
+  const slope=Math.atan2(track(p.s-.95).y-track(p.s-3.71).y,2.76*(1+p.curve*p.lane));
+  const turn=clamp(p.curve*speed*speed/40,-1,1);
   const hit=c.impact && c.slot>=0 ? t-c.impact : -2;
-  const bump=hit>=0 && hit<.58 ? (c.slot?1:-1)*Math.sin(hit*24)*Math.exp(-5*hit)*2.5 : c.touch>=0 ? Math.sin((t-9)*24)*pulse(8.99,9.04,9.09,9.55,t) : 0;
-  return {...p,i:c.i,speed,accel,dt,
-    roll:-turn*.042/grip+bump*.034, pitch:clamp(accel*.003,-.048,.025),
-    steer:.066*turn-Math.sin(p.slip)*.24,brake:accel < -3.4 && speed>0,
-    dnf:dt>=1.35, finish:c.finish!==null && t>=c.finish, rank:plan.order.indexOf(c.i)};
+  const bump=hit>=0 && hit<.58 ? (c.slot?1:-1)*Math.sin(hit*24)*Math.exp(-5*hit)*2.5 : c.touch>=0 ? Math.sin((t-8.4)*24)*pulse(8.39,8.44,8.49,8.95,t) : 0;
+  return {...p,i:c.i,speed,accel,dt,slope,roadYaw,
+    roll:turn*.051/grip+bump*.034,pitch:clamp(accel*.0028,-.055,.036),
+    steer:Math.atan(2.84*p.curve)-Math.sin(p.slip)*.24,brake:accel < -3.4 && speed>0,
+    dnf:dt>=1.35,finish:c.finish!==null && t>=c.finish,rank:plan.order.indexOf(c.i)};
 }
 
 export function frame(plan,t) {

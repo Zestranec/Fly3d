@@ -1,4 +1,5 @@
-import {track,LAP,clamp} from './physics.js';
+import {mapPoint} from './circuit.js';
+import {LAP,clamp} from './physics.js';
 
 const $=id=>document.getElementById(id);
 const polar=(degrees,r)=>{
@@ -34,27 +35,27 @@ function dial() {
   <g id="leds">${Array.from({length:9},(_,i)=>'<rect x="'+(92+i*9)+'" y="85" width="7" height="5" rx="1"/>').join('')}</g>`;
 }
 
-function oval() {
+function route() {
   let path='';
   for(let n=0;n<160;n++) {
-    const p=track(n/160*LAP);
+    const p=mapPoint(n/160*LAP);
     path+=(n?'L':'M')+p.x.toFixed(2)+' '+p.z.toFixed(2);
   }
   path+='Z';
+  $('route').innerHTML='<path d="'+path+'" stroke="white" stroke-width="21"/><circle cx="201" cy="301" r="26" fill="var(--lime)" stroke="#131922" stroke-width="9"/>';
   return `<defs><pattern id="finish" width="10" height="10" patternUnits="userSpaceOnUse"><rect width="10" height="10" fill="#161c27"/><path fill="white" d="M0 0h5v5H0zM5 5h5v5H5z"/></pattern></defs>
     <path d="${path}" fill="#030611ab" stroke="#0a0e19" stroke-width="29"/>
     <path d="${path}" fill="none" stroke="#a2afc5" stroke-width="20"/>
     <path d="${path}" fill="none" stroke="#303b50" stroke-width="16"/>
     <path id="mapLine" d="${path}" fill="none" stroke="var(--lime)" stroke-width="4" pathLength="100"/>
-    <path d="M-59 70h26m-8-6 8 6-8 6" fill="none" stroke="#ffffffb0" stroke-width="3"/>
-    <rect x="-6" y="56" width="12" height="28" fill="url(#finish)"/>
-    <text id="mapRank" x="0" y="10"></text>
+    <rect x="194" y="283" width="14" height="36" transform="rotate(26 201 301)" fill="url(#finish)"/>
+    <text id="mapRank" x="252" y="206"></text>
     <g id="markers"></g>`;
 }
 
 export function instruments() {
   $('gauge').innerHTML=dial();
-  $('map').innerHTML=oval();
+  $('map').innerHTML=route();
   const leds=[...$('leds').children];
   let prev=-1,markers;
   return {
@@ -62,9 +63,9 @@ export function instruments() {
       $('markers').innerHTML=plan.cars.map(c=>{
         const mine=c.i===plan.config.pilot, color=cars[c.i].color;
         return `<g data-car="${c.i}" data-number="${cars[c.i].number}"><path stroke="${color}" stroke-width="2.8"/><circle r="4" fill="${color}"/>
-          <g class="badge"><circle r="14" fill="${color}" stroke="#080b12" stroke-width="3"/>
-          ${mine?'<circle r="16" stroke="white" stroke-width="2.5" fill="none"/>':''}
-          <text y="6.3" fill="${color==='#515764'?'white':'#080a10'}">${cars[c.i].number}</text></g></g>`;
+          <g class="badge"><circle r="18" fill="${color}" stroke="#080b12" stroke-width="3"/>
+          ${mine?'<circle r="20" stroke="white" stroke-width="2.5" fill="none"/>':''}
+          <text y="7.5" fill="${color==='#515764'?'white':'#080a10'}">${cars[c.i].number}</text></g></g>`;
       }).join('');
       markers=[...$('markers').children];
       prev=-1;
@@ -85,10 +86,10 @@ export function instruments() {
       $('mapLine').setAttribute('stroke-dasharray',clamp(me.s/LAP)*100+' 100');
       for(const p of order) {
         const m=markers[p.i],slot=plan.cars[p.i].slot;
-        const {x,z,yaw}=track(p.s);
-        // Keep the true track point, fan the number badges along the normal
+        const {x,z}=mapPoint(p.s);
+        // Keep the true track point, stack number badges away from the contact
         // so three cars can still be distinguished side by side.
-        const h=slot*34,dx=Math.sin(yaw)*h,dy=Math.cos(yaw)*h;
+        const h=slot*42,dx=h*.2,dy=-h;
         m.setAttribute('transform','translate('+x+' '+z+')');
         m.children[0].setAttribute('d','M0 0L'+dx+' '+dy);
         m.children[2].setAttribute('transform','translate('+dx+' '+dy+')');

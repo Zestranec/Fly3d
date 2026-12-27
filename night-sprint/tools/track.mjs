@@ -36,7 +36,8 @@ for (const weather of Object.keys(TRACKS)) {
       const t=n/20, f=frame(plan,t).sort((a,b)=>a.i-b.i);
       for(const p of f) {
         if(prev) assert.ok(Math.hypot(p.x-prev[p.i].x,p.z-prev[p.i].z)<4,'teleport '+JSON.stringify({seed,weather,t,p}));
-        if(p.dt<0) min=Math.min(min,p.speed);
+        if(t<=0)assert.ok(p.speed===0 && p.s===0);
+        if(t>.3 && p.dt<0) min=Math.min(min,p.speed);
         peak=Math.max(peak,p.speed);
         for (const other of f.slice(p.i+1)) {
           if(overlap(p,other) && count++<3) console.log('collision',weather,seed,t,p.i,other.i,p.lane,other.lane,p.s-other.s);

@@ -1,3 +1,4 @@
+import {LIGHTS} from './scenario.js';
 import {clamp} from './physics.js';
 
 // Ignition harmonics track the gearbox, including the cut on upshifts.
@@ -45,7 +46,7 @@ export class Engine {
     this.out.gain.setTargetAtTime(level,now,.025);
     if(d>=0 && this.lastImpactTime<0 && d<.4)this.impact();
     this.lastImpactTime=d;
-    const lamp=Math.floor((t+1.5)*2);
+    const lamp=t>=0?5:Math.min(4,Math.floor((t+LIGHTS)/.33));
     if(t<.25 && lamp!==this.lamp){
       const o=c.createOscillator(),v=c.createGain();
       o.frequency.value=t<0?415:830;v.gain.value=.065;

@@ -27,6 +27,7 @@ function check(file) {
     file.endsWith('.js')?/\bfrom\s*['"]([.][^'"]+|three)['"]/g:null;
   if(!links)return;
   for(const [,name] of readFileSync(file,'utf8').matchAll(links)) {
+    if(/^https:\/\//.test(name))continue;
     check(Object.hasOwn(map,name)?resolve(dirname(entry),map[name]):resolve(dirname(file),name));
   }
 }

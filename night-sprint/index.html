@@ -10,7 +10,7 @@
   <script type="importmap">{"imports":{"three":"../vendor/three.module.js"}}</script>
 </head>
 <body>
-  <canvas id="scene" aria-label="Ночная трасса"></canvas>
+  <canvas id="scene" aria-label="Дневная трасса в горах"></canvas>
   <div class="shade"></div>
   <header>
     <div class="brand"><img src="favicon.svg" alt="">NIGHT<span>OVAL</span></div>
@@ -22,10 +22,7 @@
   <main id="setup">
     <section id="showcase">
       <div id="drag" aria-label="Повернуть машину" role="slider" tabindex="0" aria-valuemin="0" aria-valuemax="360" aria-valuenow="0"></div>
-      <div class="circuit"><svg viewBox="0 0 94 44" fill="none" stroke-width="4">
-        <rect x="14" y="6" width="72" height="32" transform="skewX(-11)" stroke="currentColor" rx="16"/>
-        <circle id="dot" cx="47" cy="38" r="5" fill="var(--lime)" stroke="#141925" stroke-width="2"/>
-      </svg><div><b>СПРИНТ</b><small>1 круг <em>·</em> 22 сек</small></div></div>
+      <div class="circuit"><svg id="route" viewBox="6 -10 510 408" fill="none"></svg><div><b>СЕВЕРНАЯ ПЕТЛЯ</b><small>Спринт <em>·</em> 1 круг <em>·</em> 22 сек</small></div></div>
       <div class="identity">
         <div><label id="identityTitle">Моя машина</label><h1><span id="number"></span> <b id="name"></b></h1></div>
         <button id="garage"><i data-icon="garage"></i>Гараж</button>
@@ -52,9 +49,13 @@
         <h2>Гараж</h2>
         <div class="switch" id="garageTabs"></div>
         <div id="vehicleOptions">
+        <section><label>Кузов GT</label><div class="switch" id="shape"></div></section>
         <section class="fields"><div><label for="carName">Название</label><input id="carName" maxlength="12" value="Север"></div>
-        <div><label for="carNo">Номер</label><input id="carNo" inputmode="numeric" maxlength="2" value="21"></div></section>
+        <div><label for="carNo">Старт. №</label><input id="carNo" inputmode="numeric" maxlength="2" value="21"></div></section>
+        <section class="fields sign"><div><label for="plate">Текст на номере · до 12 символов</label><input id="plate" placeholder="Например, ПОЙМАЙ 😜" autocomplete="off"></div></section>
         <section><label>Цвет кузова</label><div id="paints"></div></section>
+        <section><label>Рисунок ливреи</label><div class="switch" id="scheme"></div></section>
+        <section><label>Акцент</label><div id="accent" class="palette"></div></section>
         <section><label>Диски</label><div class="switch" id="rims"></div></section>
         <section class="extras"><label><input type="checkbox" id="wing">Спойлер</label><label><input type="checkbox" id="stripe">Ливрея</label></section>
         </div>
@@ -77,9 +78,10 @@
       <div id="positions"></div>
     </div>
     <div id="marker" hidden>ВЫ</div>
-    <div id="lights" hidden><b></b><b></b><b></b></div>
+    <div id="lights" hidden><b></b><b></b><b></b><b></b><b></b></div>
+    <div id="finishBanner" hidden><i></i><b>ФИНИШ</b><i></i></div>
     <div class="telemetry">
-      <svg id="map" viewBox="-219 -128 438 256" role="img" aria-label="Положение машин на трассе"></svg>
+      <svg id="map" viewBox="-12 -14 550 426" role="img" aria-label="Положение машин на трассе"></svg>
       <div class="forecast"><label id="myLabel"></label><strong id="myGoal"></strong></div>
       <svg id="gauge" viewBox="0 0 264 264" role="img" aria-label="Спидометр и передача"></svg>
     </div>
@@ -100,12 +102,13 @@
   <dialog id="rules" class="panel">
     <button id="close" class="round" aria-label="Закрыть">×</button>
     <h2>Как играть</h2>
-    <p>Один круг, три пилота. Выберите покрытие, прогноз и пилота для своей машины. Управлять ей во время гонки не нужно.</p>
+    <p>Старт с места после того, как погаснут пять красных огней. Один круг, три пилота. Выберите покрытие, прогноз и пилота для своей машины. Управлять ей во время гонки не нужно.</p>
     <p><b>Победа</b> — ваш пилот финиширует первым.<br><b>В двойке</b> — первым или вторым. При сходе оба прогноза проигрывают.</p>
     <p>Гром резко стартует и поздно тормозит на сухой трассе. Комета надёжнее в дождь. Молния бережёт скорость для финальной атаки и лучше всех едет на подсыхающей трассе.</p>
     <p>Выбор пилота, трассы и настройки гаража бесплатны. Шанс учитывает риск схода. Выплата включает ставку. Рядом с выплатой указан чистый выигрыш. В случае проигрыша теряется только ставка.</p>
     <p>Стартовый баланс — 1 000 виртуальных кредитов. Пополнения и вывода нет. В бесплатном заезде и повторе баланс не меняется. Результат определяется при старте. Пропуск показа его не меняет.</p>
-    <small>Night Oval · Sprint 1.1 &nbsp; / &nbsp; Three.js r170</small>
+    <small>Night Oval · Sprint 1.2 &nbsp; / &nbsp; Three.js r170</small>
+    <p><small>GTX · <a href="https://github.com/KhronosGroup/glTF-Sample-Assets/tree/main/Models/CarConcept" target="_blank" rel="noopener">Car Concept</a>, Eric Chadwick / Darmstadt Graphics Group, 2024. Основа от Unity Fan. Геометрия адаптирована, материалы заменены. <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>.</small></p>
   </dialog>
   <div id="notice" role="alert" hidden></div>
   <div id="loading">NIGHT OVAL</div>

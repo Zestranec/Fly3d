@@ -1,7 +1,7 @@
 import {random} from './random.js';
 import {outcome} from './outcome.js';
 
-export const LIGHTS=1.5, DRIVE=19, TOTAL=22;
+export const LIGHTS=1.9, DRIVE=19, TOTAL=22;
 
 // Gap between P1 and P2, conditional on both finishing.
 export function gap(next) {
@@ -43,7 +43,7 @@ export function scenario(config, order=outcome(config)) {
   if(!touch.length && next()<impactChance) {
     const type=out.length?'off':'spin', victim=out[0]??order[2];
     const attacker=order.length===3?order[1]:order.at(-1);
-    const at=8.42+next()*.48;
+    const at=8.74+next()*.22;
     impact={type,victim,attacker,at};
     for(const c of cars) {
       c.slot=c.i===victim?1:c.i===attacker?0:-1;
@@ -55,6 +55,9 @@ export function scenario(config, order=outcome(config)) {
       }
     }
   }
+  // A poor bite point can cost the aggressive driver his launch. Draw
+  // after the existing event stream to keep saved contact seeds intact.
+  for(const car of cars)car.clutch=next();
   return {config,order,cars,lead,touch,impact};
 }
 

@@ -11,9 +11,9 @@ for(const [w,h] of [[1440,900],[390,844],[844,390],[820,740]]) {
   for(let seed=0;seed<90;seed++) {
     const pilot=seed%3;
     const plan=scenario({weather:['dry','rain','drying'][Math.floor(seed/3)%3],pilot,goal:seed%2?'winner':'top2',seed});
-    for(let n=-15;n<=195;n++) {
+    for(let n=-19;n<=199;n++) {
       const t=n/10, f=frame(plan,t);
-      dir.race(plan,f,t,.1,n===-15);
+      dir.race(plan,f,t,.1,n===-19);
       const me=f.find(p=>p.i===pilot);
       // The impact cut follows the struck driver even if the player is
       // ahead. Check both participants at contact and the victim afterwards.
@@ -23,10 +23,10 @@ for(const [w,h] of [[1440,900],[390,844],[844,390],[820,740]]) {
       dir.camera.updateMatrixWorld();
       if(collision && Math.abs(t-plan.impact.at)<.12){
         const other=f.find(p=>p.i===plan.impact.attacker);
-        point.set(other.x,.66,other.z).project(dir.camera);
+        point.set(other.x,other.y+.66,other.z).project(dir.camera);
         assert.ok(Math.abs(point.x)<.95 && Math.abs(point.y)<.9 && point.z<1);
       }
-      point.set(subject.x,.66,subject.z).project(dir.camera);
+      point.set(subject.x,subject.y+.66,subject.z).project(dir.camera);
       total++;
       const x=Math.abs(point.x),y=Math.abs(point.y);
       maxX=Math.max(maxX,x);maxY=Math.max(maxY,y);

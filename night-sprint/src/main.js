@@ -1,9 +1,10 @@
+import {loadConcept} from './concept.js';
 import {icon,helmet} from './art.js';
 import {PILOTS,TRACKS,GOALS,quote} from './model.js';
 import {newSeed} from './random.js';
-import {fixture,DRIVE} from './scenario.js';
+import {fixture,DRIVE,LIGHTS} from './scenario.js';
 import {start,settle} from './ledger.js';
-import {clean,colors,gridCars,outfits,fabrics,shields,shades,visorNames} from './garage.js';
+import {clean,plateText,colors,accents,gridCars,outfits,fabrics,shields,shades,visorNames} from './garage.js';
 import {playback} from './replay.js';
 import {store} from './storage.js';
 import {stage} from './stage.js';
@@ -43,7 +44,7 @@ function preview() {
     if(!view || !['setup','garage'].includes(mode))return;
     const rect=$('showcase').getBoundingClientRect();
     const id=fitting?selectedPilot:pilot;
-    view.preview(draft??car,weather,rect,angle,id,(fitting??kits)[id],mode==='garage' && tab==='driver');
+    view.preview(draft??car,weather,rect,angle,id,(fitting??kits)[id],mode==='garage' && tab==='driver',mode==='garage' && tab==='car' && document.activeElement===$('plate'),mode==='garage' && tab==='car');
     if(!reducedMotion.matches && !document.hidden)idle=setTimeout(preview,48);
   });
 }
@@ -104,9 +105,9 @@ function update() {
   ticket();
 }
 function edit() {
-  draft=clean({name:$('carName').value,number:Number($('carNo').value),
+  draft=clean({shape:draft.shape,scheme:draft.scheme,accent:draft.accent,plate:$('plate').value,name:$('carName').value,number:Number($('carNo').value),
     paint:draft.paint,rims:draft.rims,wing:$('wing').checked,stripe:$('stripe').checked});
-  pressed('paints',draft.paint);pressed('rims',draft.rims);
+  pressed('scheme',draft.scheme);pressed('accent',draft.accent);pressed('shape',draft.shape);pressed('paints',draft.paint);pressed('rims',draft.rims);
   pressed('team',selectedPilot);pressed('garageTabs',tab);
   for(const key of Object.keys(fitting[selectedPilot]))pressed(key,fitting[selectedPilot][key]);
   show('driverOptions',tab==='driver');show('vehicleOptions',tab==='car');
@@ -115,7 +116,7 @@ function edit() {
 }
 function openGarage() {
   draft={...car};tab='car';selectedPilot=pilot;fitting=outfits(kits);angle=-.799;
-  $('carName').value=car.name;$('carNo').value=car.number;
+  $('plate').value=car.plate??'';$('carName').value=car.name;$('carNo').value=car.number;
   $('wing').checked=car.wing;$('stripe').checked=car.stripe;
   screen('garage');edit();
 }
@@ -160,7 +161,22 @@ function bind() {
       b.title=shade;b.setAttribute('aria-label',shade);
     });
   }
-  buttons('rims',['Графит','Серебро'],v=>{draft.rims=+v;edit()});
+  buttons('shape',['V12','RS','LM','GTX'],v=>{draft.shape=+v;edit()});
+  $('plate').onfocus=$('plate').onblur=preview;
+  $('plate').oninput=e=>{
+    if(e.isComposing)return;
+    const value=plateText(e.target.value);
+    if(value!==e.target.value)e.target.value=value;
+    edit();
+  };
+  buttons('scheme',{1:'Полосы',2:'Стрела',3:'Разрез'},v=>{draft.scheme=+v;$('stripe').checked=true;edit()});
+  buttons('accent',accents.map(()=>''),v=>{draft.accent=+v;$('stripe').checked=true;edit()});
+  accents.forEach((value,i)=>{
+    const b=$('accent').children[i];b.style.setProperty('--color',value);
+    const shade=['Оранжевый','Жёлтый','Лайм','Бирюзовый','Синий','Розовый','Белый','Чёрный'][i];
+    b.title=shade;b.setAttribute('aria-label',shade);
+  });
+  buttons('rims',['Графит','Серебро','Бронза'],v=>{draft.rims=+v;edit()});
   buttons('paints',colors.map(()=>''),v=>{draft.paint=+v;edit()});
   colors.forEach((c,i)=>{
     const b=$('paints').children[i];b.style.setProperty('--color',c);
@@ -234,10 +250,11 @@ function tick(now) {
   show('marker',!play.close && !me.dnf && marker.y>80 && marker.y<innerHeight-65);
   $('marker').style.transform='translate3d('+Math.round(marker.x-16)+'px,'+Math.round(marker.y-19)+'px,0)';
   lastTick=now;
-  show('lights',t<.51);
-  if(t<.51) {
+  show('lights',!play.close && t<.24);
+  show('finishBanner',t>=play.plan.cars[play.plan.order[0]].finish);
+  if(t<.24) {
     $('lights').classList.toggle('go',t>=0);
-    [...$('lights').children].forEach((b,k)=>b.classList.toggle('on',t>=-1.5+.5*k));
+    [...$('lights').children].forEach((b,k)=>b.classList.toggle('on',t<0 && t>=-LIGHTS+.33*k));
   }
   const key=order.map(p=>p.i+(p.dnf?'d':p.finish?'f':'')).join();
   if(key!==current.prev) {
@@ -293,15 +310,19 @@ async function end() {
   $('replay').querySelector('span').textContent=plan.lead && plan.lead<=.1?'Фотофиниш · замедленный повтор':'Повтор гонки';
 }
 
-try {
-  bind();show('debug',debug);
-  view=stage($('scene'));
-  if(wallet.pending) {
-    ({weather,pilot,goal,car}=wallet.pending.config);begin(wallet.pending);
-  } else screen('setup');
-  show('loading',false);
-  if(debug)window.sprint={get current(){return current},get wallet(){return wallet},view};
-} catch(error) {
-  text('loading','Не удалось открыть 3D-сцену. Проверьте WebGL 2.');
-  console.error(error);
+async function boot(){
+  try {
+    await loadConcept();
+    bind();show('debug',debug);
+    view=stage($('scene'));
+    if(wallet.pending) {
+      ({weather,pilot,goal,car}=wallet.pending.config);begin(wallet.pending);
+    } else screen('setup');
+    show('loading',false);
+    if(debug)window.sprint={get current(){return current},get wallet(){return wallet},view};
+  } catch(error) {
+    text('loading','Не удалось открыть 3D-сцену. Проверьте WebGL 2.');
+    console.error(error);
+  }
 }
+boot();

@@ -1,11 +1,22 @@
 import assert from 'node:assert/strict';
 import {PILOTS,TRACKS} from '../src/model.js';
 import {scenario,fixture,DRIVE,TOTAL,LIGHTS} from '../src/scenario.js';
-import {pose,runoff,EDGE} from '../src/physics.js';
+import {pose,runoff,EDGE,frame,track,LAP} from '../src/physics.js';
 import {playback} from '../src/replay.js';
 import {outcome} from '../src/outcome.js';
 import {gearbox} from '../src/transmission.js';
-import {outfits,stock} from '../src/garage.js';
+import {outfits,stock,plateText,clean} from '../src/garage.js';
+
+assert.equal(plateText('НЕ ДОГОНИШЬ😜!'), 'НЕ ДОГОНИШЬ😜');
+assert.equal(plateText('01234567890🏎️!'), '01234567890🏎️');
+assert.deepEqual(clean({name:'Тест',number:8,paint:0,rims:0}),{...stock,name:'Тест',number:8,paint:0,rims:0});
+assert.deepEqual(track(0),track(LAP));
+const road=Array.from({length:LAP},(_,s)=>track(s));
+assert.ok(road.some(p=>p.curve>.04) && road.some(p=>p.curve<-.04));
+assert.ok(road.some(p=>p.y>8) && road.some(p=>p.y<-4));
+const duel=scenario({weather:'drying',seed:145,pilot:2});
+for(const t of [-LIGHTS,-.1,0])assert.ok(frame(duel,t).every(p=>p.speed===0));
+assert.deepEqual([1,5,7,16,18].map(t=>frame(duel,t)[0].i),[0,1,2,0,2]);
 
 const counts={off:0,spin:0};
 const kits=outfits();
@@ -21,7 +32,7 @@ for(const weather of Object.keys(TRACKS)){
     const hit=pose(plan,car,event.at),attacker=pose(plan,other,event.at);
     assert.ok(Math.abs(hit.s-attacker.s)<3);
     const side=hit.lane-attacker.lane;
-    assert.ok(side>=2.08 && side<2.11);
+    assert.ok(side>=2.08 && side<2.14);
     for(let i=0;i<190;i++) {
       const dt=i/60;
       const p=pose(plan,car,event.at+dt);
