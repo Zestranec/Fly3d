@@ -1,0 +1,92 @@
+import * as T from 'three';
+import {RoundedBoxGeometry} from '../../vendor/addons/geometries/RoundedBoxGeometry.js';
+import {mergeGeometries} from '../../vendor/addons/utils/BufferGeometryUtils.js';
+import {random} from './roster.js';
+
+export function texture(w,h,draw){
+  const c=document.createElement('canvas');c.width=w;c.height=h;
+  draw(c.getContext('2d'),w,h);
+  const t=new T.CanvasTexture(c);t.colorSpace=T.SRGBColorSpace;t.anisotropy=4;
+  return t;
+}
+
+const wear=texture(512,512,(c,w,h)=>{
+  const r=random(817);
+  c.fillStyle='#eee';c.fillRect(0,0,w,h);
+  for(let i=0;i<32000;i++){
+    c.fillStyle='rgba(25,34,41,'+r()*.19+')';
+    c.fillRect(r()*w,r()*h,1+3*r(),1+3*r());
+  }
+  for(let i=0;i<620;i++){
+    const x=r()*w,y=r()*h;
+    c.lineWidth=r()*2.2;
+    c.strokeStyle=r()<.45?'#fff9':'#1f222650';
+    c.beginPath();c.moveTo(x,y);c.lineTo(x+r()**4*136,y-30*r());c.stroke();
+  }
+  for(let i=0;i<1400;i++){
+    c.fillStyle=r()<.6?'#15171a8a':'#ffffffae';
+    if(r()<.5)c.fillRect(r()*w,(r()<.5?0:h)-3+6*r(),r()*13,r()*7);
+    else c.fillRect((r()<.5?0:w)-3+6*r(),r()*h,r()*7,r()*12);
+  }
+});
+export const steel=(color,metalness=.6,roughness=.36,map=null)=>new T.MeshStandardMaterial({color,roughness,metalness,map});
+export const paint=color=>steel(color,.42,.3,wear);
+export const lit=color=>new T.MeshBasicMaterial({color});
+export const dark=steel(0x1b2029,.66,.42,wear),rubber=steel(0x11151c,.16,.68),
+  iron=steel(0x424957,.78,.34,wear),silver=steel(0xc0ccd6,.8,.29,wear),blade=steel(0xe4eaf3,.72,.23),
+  gold=steel(0xe48b32,.62,.34),black=steel(0x060810,.2,.6),white=paint(0xebebdf);
+const geo=new Map();
+function primitive(key,build){
+  if(!geo.has(key))geo.set(key,build());
+  return geo.get(key);
+}
+export function attach(p,o,x=0,y=0,z=0){
+  p.add(o);o.position.set(x,y,z);return o;
+}
+export function group(p,...xyz){return attach(p,new T.Group(),...xyz)}
+export function mesh(p,g,m,...xyz){return attach(p,new T.Mesh(g,m),...xyz)}
+export function box(p,m,x,y,z,w,h,d,r=0){
+  if(r)return mesh(p,primitive([w,h,d,r].join(),()=>new RoundedBoxGeometry(w,h,d,1,r)),m,x,y,z);
+  const o=mesh(p,primitive('cube',()=>new T.BoxGeometry()),m,x,y,z);
+  o.scale.set(w,h,d);return o;
+}
+export function cyl(p,m,x,y,z,r,h,axis='y',n=16,rt=r){
+  const o=mesh(p,primitive([n,rt/r].join(),()=>new T.CylinderGeometry(rt/r,1,1,n)),m,x,y,z);
+  o.scale.set(r,h,r);
+  if(axis==='z')o.rotation.x=Math.PI/2;
+  if(axis==='x')o.rotation.z=-Math.PI/2;
+  return o;
+}
+export function bar(p,m,a,b,r,n=10){
+  const v=new T.Vector3(...a),d=new T.Vector3(...b).sub(v);
+  const o=cyl(p,m,...v.addScaledVector(d,.5).toArray(),r,d.length(),'y',n);
+  o.quaternion.setFromUnitVectors(new T.Vector3(0,1,0),d.normalize());
+  return o;
+}
+export function plate(p,m,points,depth,z=0,bevel=.012){
+  const shape=new T.Shape(points.map(q=>new T.Vector2(...q)));
+  const g=new T.ExtrudeGeometry(shape,{depth,bevelEnabled:bevel>0,bevelSize:bevel,bevelThickness:bevel,bevelSegments:1});
+  return mesh(p,g,m,0,0,z-depth/2);
+}
+export function batch(p){
+  p.updateWorldMatrix(true,true);
+  const byMat=new Map(),inv=p.matrixWorld.clone().invert();
+  p.traverse(o=>{
+    if(!o.isMesh)return;
+    const g=o.geometry.index?o.geometry.toNonIndexed():o.geometry.clone();
+    g.applyMatrix4(new T.Matrix4().multiplyMatrices(inv,o.matrixWorld));
+    if(!byMat.has(o.material))byMat.set(o.material,[]);
+    byMat.get(o.material).push(g);
+  });
+  p.clear();
+  for(const [m,gs] of byMat)mesh(p,mergeGeometries(gs),m);
+}
+export const glowTex=texture(128,128,c=>{
+  const g=c.createRadialGradient(64,64,0,64,64,64);
+  for(const [t,a] of [[0,1],[.08,.72],[.25,.25],[.5,.075],[1,0]])g.addColorStop(t,'rgba(255,255,255,'+a+')');
+  c.fillStyle=g;c.fillRect(0,0,128,128);
+});
+export function glow(parent,x,y,z,color,w,h=w,opacity=1){
+  const o=attach(parent,new T.Sprite(new T.SpriteMaterial({map:glowTex,color,transparent:true,blending:T.AdditiveBlending,opacity,depthWrite:false})),x,y,z);
+  o.scale.set(w,h,1);return o;
+}

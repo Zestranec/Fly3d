@@ -1,0 +1,221 @@
+import {World, Body, Plane, Sphere, Vec3} from '../../vendor/cannon-es.js';
+import {ROSTER, random} from './roster.js';
+
+// Horizontal rigid bodies. The octagonal wall planes match the fence in arena.js.
+// All clocks use simulation time. Rendering and replay never advance this world.
+export const HZ=40, EDGE=6.7, START=3.12;
+const DT=1/HZ;
+const clamp=(x,a,b)=>Math.max(a,Math.min(x,b));
+function arena(){
+  const world=new World();
+  world.defaultContactMaterial.friction=.12;
+  world.defaultContactMaterial.restitution=.84;
+  for(let i=0;i<8;i++){
+    const a=i*Math.PI/4,x=Math.sin(a),z=Math.cos(a);
+    const wall=new Body({shape:new Plane(),position:new Vec3(x*EDGE,0,z*EDGE)});
+    wall.quaternion.setFromVectors(new Vec3(0,0,1),new Vec3(-x,0,-z));
+    world.addBody(wall);
+  }
+  return world;
+}
+function fighter(world,index,side,rng){
+  const bot=ROSTER[index],dir=side?-1:1;
+  const body=new Body({mass:bot.mass,shape:new Sphere(1.17),fixedRotation:true,
+    position:new Vec3(-dir*START,0,0),linearFactor:new Vec3(1,0,1),linearDamping:.42});
+  world.addBody(body);
+  return {bot,body,side,hp:100,angle:side?-Math.PI+.58:-.58,
+    stun:0,frost:0,run:0,wind:0,holes:0,charge:.36+rng()*.55,
+    air:null,dash:0,dashReady:0,wall:0,land:0,flipReady:0,
+    turn:rng()<.5?-1:1,strafe:0,style:.82+rng()*.37};
+}
+
+export function simulate(left,right,seed,record=true){
+  if(!ROSTER[left]||!ROSTER[right]||left===right) throw Error('Invalid matchup');
+  const rng=random(seed),world=arena();
+  const bots=[fighter(world,left,0,rng),fighter(world,right,1,rng)];
+  const frames=[],events=[],ticks=[];
+  const event=(t,type,side,data={})=>{if(record)events.push({t,type,side,...data})};
+  // Angular impulse about a chassis axis, ballistic flight, first contact
+  // and a smaller suspension rebound. A tumbling robot cannot steer or strike.
+  const kicks=random(seed^0x7ee12a);
+  let launches=0,hits=0;
+  function launch(t,b,flip,ko=false){
+    const gravity=29.4;
+    const duration=(ko?.93:flip?.68+.14*kicks():.29+.14*kicks())/Math.sqrt(b.bot.mass);
+    const side=ko||kicks()<.44;
+    const angle=(side&&kicks()<.5?-1:1)*(ko?Math.PI*2.5:flip?2*Math.PI:.38+.57*kicks());
+    b.air={t,duration,gravity,angle,side,flip,ko};
+    b.land=t+duration;
+    if(flip){
+      launches++;
+      b.flipReady=b.land+1.23;
+      b.wind=0;
+      b.dash=0;
+      event(t,'flip',b.side,{duration,ko});
+    }
+  }
+  function pose(b,t){
+    const a=b.air;
+    if(!a)return {rise:0,pitch:0,roll:0};
+    const dt=t-a.t,q=clamp(dt/a.duration,0,1);
+    const rebound=clamp((dt-a.duration)/.21,0,1);
+    const bounce=4*rebound*(1-rebound);
+    const rise=(a.ko?.57*q**4:0)+a.gravity*a.duration*a.duration*q*(1-q)/2+(a.flip?.26:.085)*bounce;
+    // The chassis rolls around its centre, not the wheel contact patch.
+    const angle=a.angle*(a.flip?q:Math.sin(q*Math.PI))+.09*bounce;
+    return {rise,pitch:a.side?0:angle,roll:a.side?angle:0};
+  }
+  function snapshot(t){
+    if(!record)return;
+    const prev=frames.at(-1);
+    frames.push(bots.map((b,i)=>({
+      ...pose(b,t),boost:b.dash>t&&t>=b.land,
+      travel:prev ? prev[i].travel+(b.body.position.x-prev[i].x)*Math.cos(b.angle)
+        -(b.body.position.z-prev[i].z)*Math.sin(b.angle):0,
+      x:b.body.position.x,z:b.body.position.z,a:b.angle,hp:b.hp,
+      shock:b.stun>t,ice:b.frost>t,move:b.body.velocity.length()
+    })));
+  }
+
+  function damage(t,b,value,kind,crit=false){
+    const amount=Math.min(b.hp,Math.max(1,Math.round(value)));
+    b.hp-=amount;
+    event(t,'hit',b.side,{amount,kind,crit,ko:!b.hp});
+  }
+  function strike(t,b,e,d,x,z){
+    const {id,power,reach,cool}=b.bot;
+    b.wind=0;
+    if(d>reach+.55||e.land>t+.23&&e.air?.flip){
+      b.charge=.3+rng()*.2;
+      event(t,'miss',b.side);
+      return;
+    }
+    const crit=rng()<(id==='axe'?.26:.105);
+    const speed=b.body.velocity.length();
+    let force=5+rng()*3,hit=power+b.holes;
+    switch(id){
+      case 'arc': e.stun=t+.33;force=3;break;
+      case 'fire': for(let i=1;i<=3;i++)ticks.push({at:t+i*.33,e,id});force=2;break;
+      case 'saw': ticks.push({at:t+.16,e,id});force=2;break;
+      case 'ram': force=11;hit+=Math.min(6,speed*1.15);break;
+      case 'drill': b.holes+=1.55;break;
+      case 'hammer': e.wind=0;e.charge=Math.max(e.charge,.26);force=10;break;
+      case 'ice': e.frost=t+1.05;force=4;break;
+      case 'claw': force=-5;e.stun=t+.24;break;
+      case 'gun': force=9;break;
+    }
+    hits++;
+    const heavy=['hammer','ram','axe','claw'].includes(id);
+    const flip=e.flipReady<t && (crit||hits>=3&&launches===0||kicks()<(heavy?.45:.19));
+    if(crit)force+=2;
+    if(flip)force=Math.max(9,force);
+    else force*=1.33;
+    if(e.land<=t||flip)launch(t,e,flip);
+    if(flip){
+      e.body.force.setZero();
+      e.body.velocity.scale(.23,e.body.velocity);
+    }
+    e.body.applyImpulse(new Vec3(x*force,0,z*force));
+    const recoil=id==='gun'?8:id==='claw'?1:3.85;
+    b.body.applyImpulse(new Vec3(-x*recoil,0,-z*recoil));
+    b.dash=0;
+    b.run=t+(id==='claw'?.12:.16+rng()*.19);
+    b.charge=cool*(.72+.52*rng())/b.style;
+    event(t,'attack',b.side,{kind:id});
+    damage(t,e,hit*(.74+.5*rng())*(crit?1.55:1)*(t>17?2:1),id,crit);
+  }
+  function drive(t,b,e){
+    const p=b.body.position,q=e.body.position,v=b.body.velocity;
+    const d=Math.hypot(q.x-p.x,q.z-p.z)||.0001,x=(q.x-p.x)/d,z=(q.z-p.z)/d;
+    const {id,reach,speed}=b.bot;
+    const frozen=b.frost>t? .56:1;
+    if(b.stun>t)return;
+    b.charge-=DT*frozen;
+    if(b.land>t&&b.air.flip)return;
+    const diff=Math.atan2(-z,x)-b.angle;
+    b.angle+=clamp(Math.atan2(Math.sin(diff),Math.cos(diff)),-.32,.32);
+    if(b.strafe<t){
+      b.strafe=t+.62+rng()*1.25;
+      b.turn=(rng()<.5?-1:1)*(.35+rng()*.62);
+    }
+    if(!b.wind && b.charge<=0 && d<reach+.17 && e.land<t+.37){
+      b.wind=t+(id==='hammer'?.34:id==='axe'?.27:id==='ram'?.12:.17);
+      event(t,'wind',b.side,{kind:id});
+    }
+    if(!b.wind&&t>=b.dashReady&&d>3.32&&(t<.08||b.charge<.52)){
+      b.dash=t+.24;
+      b.dashReady=t+1.12;
+      const kick=t<.08?5.3:6.25;
+      b.body.applyImpulse(new Vec3(x*kick,0,z*kick));
+      event(t,'dash',b.side);
+    }
+    let push=1,slide=b.turn;
+    if(b.wind){
+      push=id==='ram'?2:d>reach-.3?.64:.1;slide=0;
+    }else if(b.dash>t){
+      push=1.87;slide*=.45;
+    }else if(t<17){
+      if(b.run>t)push=-1.24;
+      else if(b.charge>.42 && d<reach+.4)push=-.38;
+      else if(b.charge>.42 && d<reach+1.25)push=.21;
+      else if(b.charge<.42){slide*=.27;push=id==='ram'?2:1.55}
+    }else slide=0;
+    const pace=speed*frozen*1.35, traction=b.bot.mass*(b.land>t?2.45:b.run>t?6.7:8.1);
+    b.body.force.set(((x*push-z*slide)*pace-v.x)*traction,0,((z*push+x*slide)*pace-v.z)*traction);
+    if(b.wind && t>=b.wind)strike(t,b,e,d,x,z);
+  }
+  snapshot(0);
+  let end=0;
+  for(let i=1; ;i++){
+    const t=i/HZ;
+    if(!end){
+      for(let j=ticks.length-1;j>=0;j--){
+        const {at,e,id}=ticks[j];
+        if(at>t)continue;
+        ticks.splice(j,1);
+        if(id==='fire'||e.body.position.distanceTo(bots[1-e.side].body.position)<3.45)
+          damage(t,e,id==='fire'?2:4,id);
+        if(!e.hp)break;
+      }
+      const first=rng()<.5?0:1;
+      if(bots[0].hp&&bots[1].hp)drive(t,bots[first],bots[1-first]);
+      if(bots[0].hp&&bots[1].hp)drive(t,bots[1-first],bots[first]);
+      if(!bots[0].hp||!bots[1].hp){
+        end=t;
+        if(!record)break;
+        const dead=bots[0].hp?bots[1]:bots[0];
+        const alive=bots[1-dead.side];
+        launch(t,dead,true,true);
+        const dir=dead.body.position.vsub(alive.body.position).unit();
+        dead.body.velocity.copy(dir.scale(10.5));
+        for(const b of bots){b.body.linearDamping=.9;b.body.force.setZero()}
+        alive.body.velocity.scale(.18,alive.body.velocity);
+      }
+    }
+    world.step(DT);
+    if(record){
+      for(const b of bots){
+        if(b.air&&t>=b.land&&t-DT<b.land)event(t,'land',b.side,{heavy:b.air.flip});
+        if(t<b.wall)continue;
+        const wall=world.contacts.find(c=>(c.bi===b.body&&!c.bj.mass)||(c.bj===b.body&&!c.bi.mass));
+        if(wall&&b.body.velocity.length()>3.5){
+          b.wall=t+.37;
+          event(t,'wall',b.side);
+        }
+      }
+    }
+    snapshot(t);
+    if(end && t>=end+1.45)break;
+    if(t>60)throw Error('Stalled fight '+[left,right,seed]);
+  }
+  return {frames,events,end,winner:bots[0].hp?0:1,hp:bots.map(b=>b.hp)};
+}
+
+// Playback speed is independent of the solver. Keep flips legible and
+// give the knockout its own timing without stretching the chase.
+export function playbackRate(fight,time){
+  const d=time-fight.end;
+  if(d>-.08&&d<.98)return .83;
+  const flying=fight.events.some(e=>e.type==='flip'&&e.t<=time&&time<e.t+e.duration);
+  return flying?1.21:1.62;
+}

@@ -1,0 +1,219 @@
+import {createStage} from './stage.js';
+import {ROSTER,roll} from './roster.js';
+import {HZ,simulate,playbackRate} from './combat.js';
+import {fresh,canPlay,quote,begin,settle,topUp} from './ledger.js';
+import {Sound} from './sound.js';
+
+const $=id=>document.getElementById(id);
+const show=(id,yes)=>$(id).hidden=!yes;
+const set=(id,txt)=>{if($(id).textContent!==txt)$(id).textContent=txt};
+const credits=cents=>(cents/100).toLocaleString('ru-RU',{minimumFractionDigits:cents%100?2:0,maximumFractionDigits:2});
+const factor=value=>'×'+(value/100).toFixed(2).replace('.',',');
+const sound=new Sound();
+const storage='ironclash.v1';
+const practice=new URLSearchParams(location.search).has('test');
+function store(){return practice?sessionStorage:localStorage}
+function load(){
+  try{
+    const data=JSON.parse(store().getItem(storage));
+    if(data&&Number.isSafeInteger(data.balance)&&data.balance>=0&&Array.isArray(data.history))return data;
+  }catch{}
+  return fresh();
+}
+function save(next){
+  wallet=next;
+  try{store().setItem(storage,JSON.stringify(next))}catch{}
+  set('balance',credits(wallet.balance));
+}
+let wallet=load(),left=0,right=1,mode='select',stage;
+let fight,round,time=0,speed=1,replay=false,last=0,eventIndex=0;
+const weapons={
+  axe:'M4 20 17 3M5 5l4-3 11 8 1 7c-5 0-9-3-11-7z',
+  arc:'M14 2 4 14h7l-1 8 10-13h-7z',
+  saw:'m10 4 4-2 2 4 5 1-1 5 2 4-5 1-2 5-4-2-5 1v-5l-4-3 3-4V5ZM15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0',
+  fire:'M12 22c-7 0-10-8-4-14 0 3 1 4 2 4 3-5 2-8 1-10 11 6 13 20 1 20Z',
+  ram:'M3 5l7 7-7 7m9-14 7 7-7 7',
+  drill:'M2 14 22 2 10 22Zm5-3 6 6m-2-9 5 5',
+  hammer:'M4 20 15 9M6 8l6-6 10 10-6 6z',
+  ice:'M12 2v20M3 7l18 10M3 17 21 7M9 4l3 3 3-3M9 20l3-3 3 3',
+  claw:'M9 22v-5C4 15 1 9 6 3l2 7 4 2 4-2 2-7c5 6 2 12-3 14v5',
+  gun:'M2 20 7 15m3 2-3-3L17 4l3 3Zm2-1 4 4M4 10l4 4',
+};
+function ability(id,b){
+  $(id).innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="'+weapons[b.id]+'"/></svg>'+b.weapon;
+}
+const thumbs=ROSTER.map(b=>{
+  const btn=document.createElement('button');btn.className='bot';
+  btn.style.setProperty('--glint','#'+b.color.toString(16).padStart(6,'0')+'42');
+  btn.innerHTML='<canvas aria-hidden="true"></canvas><span>'+b.name+'</span>';
+  btn.title=b.weapon+'. '+b.desc;
+  btn.onclick=()=>{
+    if(mode!=='select')return;
+    if(right===b.index)right=left;
+    left=b.index;
+    choose();
+  };
+  $('roster').append(btn);return btn.firstChild;
+});
+const presets=[...document.querySelectorAll('.quick button')];
+const stake=()=>Number($('stake').value);
+const limit=()=>Math.min(10000,Math.floor(wallet.balance/100));
+function displayPrice(){
+  const price=quote(left,right),amount=stake();
+  const valid=canPlay(wallet,amount),empty=wallet.balance<100;
+  set('odds',factor(price));
+  set('prize',valid?credits(amount*price):'—');
+  $('play').disabled=!valid&&!empty;
+  $('play').querySelector('span').textContent=empty?'Пополнить':valid?'В бой':amount>limit()?'Лимит '+limit():'Ставка от 1';
+  $('play').querySelector('svg').style.display=valid?'':'none';
+  $('minus').disabled=amount<=1||empty;$('plus').disabled=amount>=limit();
+  for(const b of presets){
+    b.setAttribute('aria-pressed',+b.dataset.value===amount);
+    b.disabled=+b.dataset.value>limit();
+  }
+}
+function amount(v){
+  $('stake').value=Math.max(1,Math.min(v,limit()));displayPrice();
+}
+function changeMode(next){
+  mode=next;
+  $('game').dataset.mode=next;
+  for(const id of ['match','pick','betting'])show(id,next==='select');
+  show('hud',next!=='select');show('watch',next==='fight');show('result',next==='result');
+  show('shout',false);
+}
+function choose(){
+  stage.select([left,right],performance.now()*.001);
+  set('myName',ROSTER[left].name);set('theirName',ROSTER[right].name);
+  ability('mySkill',ROSTER[left]);ability('theirSkill',ROSTER[right]);
+  thumbs.forEach((canvas,i)=>canvas.parentNode.setAttribute('aria-pressed',i===left));
+  displayPrice();
+}
+function shuffle(){
+  const possible=ROSTER.filter(b=>b.index!==left&&b.index!==right);
+  right=possible[roll()%possible.length].index;choose();
+}
+function selection(){
+  changeMode('select');amount(stake()||50);choose();
+}
+$('shuffle').onclick=shuffle;
+$('stake').oninput=()=>{
+  $('stake').value=$('stake').value.replace(/[^0-9]/g,'').slice(0,5);
+  displayPrice();
+};
+$('stake').onfocus=()=>$('stake').select();
+$('stake').onkeydown=e=>{if(e.key==='Enter')$('stake').blur()};
+$('minus').onclick=()=>amount(stake()-5);
+$('plus').onclick=()=>amount(stake()+5);
+presets.forEach(b=>b.onclick=()=>amount(+b.dataset.value));
+document.addEventListener('click',event=>{
+  if(event.target.closest('button:not(#audio):not(#play)')){
+    sound.unlock();sound.play('click');
+  }
+});
+$('audio').onclick=()=>{
+  sound.toggle();$('audio').setAttribute('aria-pressed',sound.enabled);
+  $('audio').querySelector('use').setAttribute('href',sound.enabled?'#speaker':'#quiet');
+};
+
+function start(ticket,isReplay=false){
+  round=ticket;replay=isReplay;
+  left=round.left;right=round.right;
+  fight=simulate(left,right,ticket.seed);
+  stage.select([left,right],-10);
+  time=-.66;speed=1;eventIndex=0;last=performance.now();
+  changeMode('fight');
+  set('name0',ROSTER[left].name);set('name1',ROSTER[right].name);
+  set('live',replay?'Повтор':'В бою');
+  set('speed','×1');
+  set('ticket',replay?'Повтор без ставки':'Ставка '+credits(round.stake*100)+'  ·  '+factor(round.odds));
+  sound.play('start');updateHUD();
+}
+function updateHUD(){
+  const frames=fight.frames;
+  const current=frames[Math.max(0,Math.floor(time*HZ))]||frames.at(-1);
+  for(const i of [0,1]){
+    const air=fight.events.findLast(e=>e.side===i&&e.type==='flip'&&e.t<=time&&e.t+e.duration>=time);
+    const status=current[i].hp===0?'':air?'Переворот':current[i].shock?'Оглушение':current[i].ice?'Заморозка':current[i].boost?'Рывок':'';
+    set('status'+i,status);
+    set('hp'+i,String(current[i].hp));
+    $('bar'+i).style.transform='scaleX('+current[i].hp/100+')';
+  }
+  set('timer','00:'+String(Math.floor(Math.max(0,Math.min(time,fight.end)))).padStart(2,'0'));
+  show('shout',time<.12||time>=fight.end+.88);
+  set('shout',time<.12?'Бой!':'Нокаут');
+}
+function finish(){
+  if(mode!=='fight')return;
+  time=fight.end+1.4;
+  if(!replay)save(settle(wallet,round.serial,fight.winner));
+  updateHUD();changeMode('result');
+  const won=fight.winner===0;
+  set('live',replay?'Повтор':'Нокаут');
+  set('status0','');set('status1','');
+  $('result').classList.toggle('won',won);
+  set('outcome',(replay?'Повтор  ·  ':'')+(won?'Ваша победа':'Победа соперника'));
+  set('winner',ROSTER[won?left:right].name);
+  $('payment').innerHTML=won?'Выплата <b>'+credits(round.odds*round.stake)+'</b>  ·  Прибыль <b>+'+credits((round.odds-100)*round.stake)+'</b>':
+    'Результат <b>−'+credits(round.stake*100)+'</b>';
+}
+$('play').onclick=()=>{
+  if(!stage||mode!=='select')return;
+  sound.unlock();
+  if(wallet.balance<100){save(topUp(wallet));amount(50);return}
+  if(!canPlay(wallet,stake()))return;
+  save(begin(wallet,left,right,stake(),roll()));
+  start(wallet.pending);
+};
+$('skip').onclick=finish;
+$('again').onclick=()=>{if(mode==='result')start(round,true)};
+$('next').onclick=()=>{if(mode==='result')selection()};
+$('speed').onclick=()=>{speed=speed===1?2:1;set('speed','×'+speed)};
+
+function tick(ms){
+  const dt=Math.max(0,Math.min(.11,(ms-last)/1000));
+  last=ms;
+  if(!$('modal').open&&!document.hidden){
+    if(mode==='fight'){
+      time+=dt*speed*playbackRate(fight,time);
+      while(eventIndex<fight.events.length&&fight.events[eventIndex].t<=time){
+        const e=fight.events[eventIndex++];sound.play(e.type==='hit'&&e.ko?'ko':e.type,e.kind);
+      }
+      if(time>=fight.end+1.4)finish();else updateHUD();
+    }
+    stage.draw(ms*.001,mode==='select'?null:fight,time);
+  }
+  requestAnimationFrame(tick);
+}
+function dialog(title,html){
+  set('heading',title);$('content').innerHTML=html;$('modal').showModal();$('modal').scrollTop=0;
+}
+$('dismiss').onclick=()=>$('modal').close();
+$('modal').onclick=e=>{
+  if(e.target!==$('modal'))return;
+  const r=e.target.getBoundingClientRect();
+  if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)e.target.close();
+};
+$('rules').onclick=()=>dialog('Правила боя',
+  '<p><b>1. Выберите робота.</b> На старте ваш боец слева. Во время боя его отмечают красная стрелка и кольцо. Кнопка со стрелками меняет соперника. Чтобы поменяться с ним местами, нажмите на его карточку.</p>'+
+  '<p><b>2. Укажите ставку.</b> Можно ввести от 1 до 10 000 целых кредитов в пределах баланса. Коэффициент зависит от пары и рассчитан по пробным боям. Сумма «При победе» уже включает ставку.</p>'+
+  '<p><b>3. Нажмите «В бой».</b> У каждого робота 100 единиц брони. Роботы сражаются сами. Первый, кто потеряет всю броню, проигрывает. Сильный удар может подбросить робота. Пока он кувыркается, он не может атаковать. После 17 секунд на таймере основные удары наносят двойной урон.</p>'+
+  '<p><b>4. Получите результат.</b> Если ваш боец победил, вы получаете ставку, умноженную на коэффициент. При поражении вы теряете ставку. Ускорение и пропуск не меняют исход. Повтор бесплатный.</p>'+
+  '<p>Демо-режим с виртуальными кредитами. Если на балансе останется меньше одного кредита, можно бесплатно добавить ещё 1 000.</p>');
+$('guide').onclick=()=>dialog('Способности',ROSTER.map((b,i)=>
+  '<div class="entry"><img src="'+thumbs[i].toDataURL()+'" alt=""><div class="spec"><b>'+b.name+' · '+b.weapon+'</b><br>'+b.desc+'</div></div>').join(''));
+$('history').onclick=()=>dialog('История боёв',wallet.history.map(e=>
+  '<div class="entry"><div><b>'+ROSTER[e.left].name+' — '+ROSTER[e.right].name+'</b><small>Бой №'+Number(e.serial)+' · Ставка '+credits(e.stake*100)+' · '+factor(e.odds)+'</small></div><em class="'+(e.payout?'win':'')+'">'+
+  (e.payout?'+':'−')+credits(Math.abs(e.payout-e.stake*100))+'</em></div>').join('')||'<p>Здесь появятся результаты последних 20 боёв.</p>');
+
+try{
+  stage=createStage($('scene'),$('effects'),thumbs);
+  show('loading',false);
+  set('balance',credits(wallet.balance));
+  if(wallet.pending){$('stake').value=wallet.pending.stake;start(wallet.pending)}
+  else selection();
+  requestAnimationFrame(tick);
+}catch(error){
+  set('loading','Не удалось открыть арену. Нужен браузер с поддержкой WebGL 2.');
+  show('loading',true);$('play').disabled=true;console.error(error);
+}
