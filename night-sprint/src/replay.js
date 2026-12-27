@@ -1,4 +1,4 @@
-import {frame} from './physics.js';
+import {frame,ease} from './physics.js';
 import {scenario,LIGHTS,TOTAL} from './scenario.js';
 
 // Playback has no wallet reference. A photo replay stretches just the last metres.
@@ -10,7 +10,11 @@ export function playback(round, replay=false) {
   const slow=close?4:1;
   const length=close?(first+.65-origin)*slow:TOTAL;
   return {plan,close,length,sample(elapsed) {
-    const t=origin+elapsed/slow;
+    const clock=origin+elapsed/slow, d=clock-plan.impact?.at;
+    // Smooth time dilation around the impact. Recover gradually before
+    // the last straight so the line crossings and round length stay exact.
+    const warp=plan.impact && !close ? .95*(ease(-.45,1.53,d)-ease(1.6,6.8,d)) : 0;
+    const t=clock-warp;
     const order=frame(plan,t);
     const me=order.find(p=>p.i===round.config.pilot);
     const lost=me.dnf || (!me.finish && order.filter(p=>p.finish).length >= (round.config.goal==='winner'?1:2)) ||

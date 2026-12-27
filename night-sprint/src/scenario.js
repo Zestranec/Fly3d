@@ -36,7 +36,26 @@ export function scenario(config, order=outcome(config)) {
     // A fast exit can undo a deficit only in the final metres.
     c.kick=(c.i===2 ? .18 : c.i===1 ? .035 : 0)+(c.i===order[0] && next()<.54 ? .21 : 0);
   }
-  return {config,order,cars,lead,touch};
+  // This layer may only stage the drawn order. A spin costs the last finisher
+  // time. Only an existing retirement can be routed into the gravel.
+  let impact=null;
+  const impactChance=out.length ? .56 : .13;
+  if(!touch.length && next()<impactChance) {
+    const type=out.length?'off':'spin', victim=out[0]??order[2];
+    const attacker=order.length===3?order[1]:order.at(-1);
+    const at=8.42+next()*.48;
+    impact={type,victim,attacker,at};
+    for(const c of cars) {
+      c.slot=c.i===victim?1:c.i===attacker?0:-1;
+      c.impact=at;
+      c.error=false;
+      if(c.i===victim) {
+        c.crash=type==='off'?at:null;
+        c.spin=type==='spin';
+      }
+    }
+  }
+  return {config,order,cars,lead,touch,impact};
 }
 
 // Find a real draw for review. Only called in isolated debug mode.
@@ -44,7 +63,8 @@ export function fixture(config, kind) {
   for(let n=0;n<10000;n++) {
     const seed=(config.seed+n)>>>0;
     const s=scenario({...config,seed});
-    if((kind==='photo' && s.lead>0 && s.lead<=.1) ||
+    if((kind===s.impact?.type && s.impact.victim===config.pilot) ||
+      (kind==='photo' && s.lead>0 && s.lead<=.1) ||
       (kind==='crash' && s.cars[config.pilot].crash) ||
       (kind==='double' && s.order.length===1) ||
       (kind==='contact' && s.touch.length) ||

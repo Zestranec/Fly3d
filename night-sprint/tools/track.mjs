@@ -35,7 +35,7 @@ for (const weather of Object.keys(TRACKS)) {
     for(let n=-30;n<=DRIVE*20;n++) {
       const t=n/20, f=frame(plan,t).sort((a,b)=>a.i-b.i);
       for(const p of f) {
-        if(prev) assert.ok(Math.hypot(p.x-prev[p.i].x,p.z-prev[p.i].z)<4,'teleport');
+        if(prev) assert.ok(Math.hypot(p.x-prev[p.i].x,p.z-prev[p.i].z)<4,'teleport '+JSON.stringify({seed,weather,t,p}));
         if(p.dt<0) min=Math.min(min,p.speed);
         peak=Math.max(peak,p.speed);
         for (const other of f.slice(p.i+1)) {

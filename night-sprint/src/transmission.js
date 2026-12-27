@@ -1,0 +1,32 @@
+import {clamp,pose,ease} from './physics.js';
+import {LIGHTS,TOTAL} from './scenario.js';
+
+// Speeds at 8,000 rpm. The gap between upshift and downshift thresholds
+// prevents gear hunting. Precompute at a fixed rate for seeks and slow motion.
+const limits=[0,68,103,141,179,219,292];
+export function gearbox(plan) {
+  const car=plan.cars[plan.config.pilot], shifts=[];
+  let gear=0,last=-Infinity;
+  for(let k=0;k<=TOTAL*60;k++) {
+    const t=k/60-LIGHTS,p=pose(plan,car,t),speed=p.speed*3.6;
+    if(t-last<.18)continue;
+    let next=gear;
+    if(p.dnf || speed<3)next=0;
+    else if(!gear)next=1+limits.slice(1,6).filter(v=>speed>v*.96).length;
+    else if(gear<6 && speed>limits[gear]*.96)next++;
+    else if(gear>1 && speed<limits[gear-1]*.846)next--;
+    if(next!==gear || !shifts.length) {
+      shifts.push({t,from:gear,to:next});last=t;gear=next;
+    }
+  }
+  return (t,p)=>{
+    let index=shifts.length-1;
+    while(index>0 && shifts[index].t>t)index--;
+    const {t:when,from,to}=shifts[index],age=t-when;
+    const kmh=Math.max(0,p.speed*3.6);
+    const rev=g=>g?clamp(kmh*8000/limits[g],1100,8300):950;
+    const mix=from?ease(0,.122,age):1;
+    const rpm=Math.round(rev(from)*(1-mix)+rev(to)*mix);
+    return {kmh,gear:to,rpm,shift:from>0 && to>0 && age<.14,age};
+  };
+}
