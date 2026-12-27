@@ -1,10 +1,11 @@
 import {loadConcept} from './concept.js';
+import {loadCoupes} from './coupes.js';
 import {icon,helmet} from './art.js';
 import {PILOTS,TRACKS,GOALS,quote} from './model.js';
 import {newSeed} from './random.js';
 import {fixture,DRIVE,LIGHTS} from './scenario.js';
 import {start,settle} from './ledger.js';
-import {clean,plateText,colors,accents,gridCars,outfits,fabrics,shields,shades,visorNames} from './garage.js';
+import {bodies,collection,clean,plateText,colors,accents,gridCars,outfits,fabrics,shields,shades,visorNames} from './garage.js';
 import {playback} from './replay.js';
 import {store} from './storage.js';
 import {stage} from './stage.js';
@@ -26,7 +27,7 @@ function warn(msg) {
   clearTimeout(timer);timer=setTimeout(()=>show('notice',false),4600);
 }
 const db=store(debug,warn);
-let wallet=db.read(), car=clean(wallet.car), draft, mode='setup',angle=-.799;
+let wallet=db.read(), car=clean(wallet.car), draft, fleet, mode='setup',angle=-.799;
 let kits=outfits(wallet.kits),fitting,tab='car',selectedPilot=0;
 let weather=debug && Object.hasOwn(TRACKS,qs.get('weather'))?qs.get('weather'):'dry';
 let pilot=debug && [0,1,2].includes(+qs.get('pilot'))?+qs.get('pilot'):0;
@@ -107,6 +108,7 @@ function update() {
 function edit() {
   draft=clean({shape:draft.shape,scheme:draft.scheme,accent:draft.accent,plate:$('plate').value,name:$('carName').value,number:Number($('carNo').value),
     paint:draft.paint,rims:draft.rims,wing:$('wing').checked,stripe:$('stripe').checked});
+  fleet[draft.shape]=draft;
   pressed('scheme',draft.scheme);pressed('accent',draft.accent);pressed('shape',draft.shape);pressed('paints',draft.paint);pressed('rims',draft.rims);
   pressed('team',selectedPilot);pressed('garageTabs',tab);
   for(const key of Object.keys(fitting[selectedPilot]))pressed(key,fitting[selectedPilot][key]);
@@ -114,19 +116,24 @@ function edit() {
   $('drag').setAttribute('aria-label',tab==='driver'?'Повернуть гонщика':'Повернуть машину');
   preview();update();
 }
+function chooseBody(shape){
+  draft=fleet[shape];
+  $('plate').value=draft.plate;$('carName').value=draft.name;$('carNo').value=draft.number;
+  $('wing').checked=draft.wing;$('stripe').checked=draft.stripe;
+  edit();
+}
 function openGarage() {
-  draft={...car};tab='car';selectedPilot=pilot;fitting=outfits(kits);angle=-.799;
-  $('plate').value=car.plate??'';$('carName').value=car.name;$('carNo').value=car.number;
-  $('wing').checked=car.wing;$('stripe').checked=car.stripe;
-  screen('garage');edit();
+  fleet=collection(car,wallet.fleet);
+  tab='car';selectedPilot=pilot;fitting=outfits(kits);angle=-.799;
+  screen('garage');chooseBody(car.shape);
 }
 async function closeGarage(save) {
   if(save) {
     if(!/^[1-9]\d?$/.test($('carNo').value)||!$('carName').value.trim()) return warn('Укажите название и номер от 1 до 99');
-    try {wallet=await db.change(w=>({...w,car:draft,kits:fitting}));car=wallet.car;kits=wallet.kits;pilot=selectedPilot;}
+    try {wallet=await db.change(w=>({...w,car:draft,fleet,kits:fitting}));car=wallet.car;kits=wallet.kits;pilot=selectedPilot;}
     catch {return warn('Не удалось сохранить машину')}
   }
-  draft=fitting=null;angle=-.799;$('drag').setAttribute('aria-label','Повернуть машину');screen('setup');
+  draft=fitting=fleet=null;angle=-.799;$('drag').setAttribute('aria-label','Повернуть машину');screen('setup');
 }
 
 function bind() {
@@ -161,7 +168,7 @@ function bind() {
       b.title=shade;b.setAttribute('aria-label',shade);
     });
   }
-  buttons('shape',['V12','RS','LM','GTX'],v=>{draft.shape=+v;edit()});
+  buttons('shape',bodies,v=>chooseBody(+v));
   $('plate').onfocus=$('plate').onblur=preview;
   $('plate').oninput=e=>{
     if(e.isComposing)return;
@@ -312,7 +319,7 @@ async function end() {
 
 async function boot(){
   try {
-    await loadConcept();
+    await Promise.all([loadConcept(),loadCoupes()]);
     bind();show('debug',debug);
     view=stage($('scene'));
     if(wallet.pending) {

@@ -49,12 +49,12 @@
         <h2>Гараж</h2>
         <div class="switch" id="garageTabs"></div>
         <div id="vehicleOptions">
-        <section><label>Кузов GT</label><div class="switch" id="shape"></div></section>
+        <section><label>Кузов GT<span class="detail"> · у каждого свой тюнинг</span></label><div class="switch" id="shape"></div></section>
         <section class="fields"><div><label for="carName">Название</label><input id="carName" maxlength="12" value="Север"></div>
         <div><label for="carNo">Старт. №</label><input id="carNo" inputmode="numeric" maxlength="2" value="21"></div></section>
         <section class="fields sign"><div><label for="plate">Текст на номере · до 12 символов</label><input id="plate" placeholder="Например, ПОЙМАЙ 😜" autocomplete="off"></div></section>
         <section><label>Цвет кузова</label><div id="paints"></div></section>
-        <section><label>Рисунок ливреи</label><div class="switch" id="scheme"></div></section>
+        <section><label>Рисунок<span class="detail"> ливреи</span></label><div class="switch" id="scheme"></div></section>
         <section><label>Акцент</label><div id="accent" class="palette"></div></section>
         <section><label>Диски</label><div class="switch" id="rims"></div></section>
         <section class="extras"><label><input type="checkbox" id="wing">Спойлер</label><label><input type="checkbox" id="stripe">Ливрея</label></section>
@@ -108,6 +108,7 @@
     <p>Выбор пилота, трассы и настройки гаража бесплатны. Шанс учитывает риск схода. Выплата включает ставку. Рядом с выплатой указан чистый выигрыш. В случае проигрыша теряется только ставка.</p>
     <p>Стартовый баланс — 1 000 виртуальных кредитов. Пополнения и вывода нет. В бесплатном заезде и повторе баланс не меняется. Результат определяется при старте. Пропуск показа его не меняет.</p>
     <small>Night Oval · Sprint 1.2 &nbsp; / &nbsp; Three.js r170</small>
+    <p><small>V12, RS, LM · V12 Grand Coupe, Widebody Drift Coupe и Hypercar от <a href="https://vinish.dev/free-3d-models/sports-cars" target="_blank" rel="noopener">vinish.dev</a>. Адаптированы геометрия, материалы, ливреи, номера и обвесы. <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>.</small></p>
     <p><small>GTX · <a href="https://github.com/KhronosGroup/glTF-Sample-Assets/tree/main/Models/CarConcept" target="_blank" rel="noopener">Car Concept</a>, Eric Chadwick / Darmstadt Graphics Group, 2024. Основа от Unity Fan. Геометрия адаптирована, материалы заменены. <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>.</small></p>
   </dialog>
   <div id="notice" role="alert" hidden></div>

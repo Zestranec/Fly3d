@@ -68,7 +68,8 @@ export function paintUV(mesh){
 // the shape of the wheel arches and of the paint atlas.
 export function numberMark(car,spec){
   return texture(1024,512,(c,w,h)=>{
-    c.fillStyle='#0a0e14';c.fillRect(242,0,542,478);
+    // The top texels must stay transparent outside the projected number.
+    c.fillStyle='#0a0e14';c.fillRect(242,7,542,471);
     c.fillStyle='#f9fbfd';c.fillRect(255,66,516,398);
     c.textAlign='center';c.font='italic 1000 48px Arial';c.fillText('S P R I N T    /    GT',512,51);
     c.fillStyle='#0e1014';c.font='italic 1000 394px Arial';c.fillText(car.number,490,405,490);

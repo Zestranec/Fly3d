@@ -38,7 +38,7 @@ export function stage(canvas) {
     const resources=new Set();
     group.traverse(m=>{
       if(m.isMesh)resources.add(m.geometry);
-      if(m.material?.map?.image?.width>=256)resources.add(m.material.map);
+      if(m.material?.map?.image?.width>=256 && !m.material.userData.shared)resources.add(m.material.map);
       if(m.material && !m.material.userData.shared)resources.add(m.material);
     });
     resources.forEach(item=>item.dispose());

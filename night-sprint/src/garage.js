@@ -2,6 +2,13 @@ import {PILOTS} from './model.js';
 export const colors=['#c2ff06','#e32027','#14bfff','#b079ff','#f2f6ff','#515764'];
 export const accents=['#ff551f','#ffe423','#a4ff0c','#09d7c8','#3077ff','#ec2982','#fff','#272a32'];
 export const stock={shape:3,scheme:1,accent:6,plate:'',number:21,name:'Север',paint:1,rims:2,wing:true,stripe:true};
+export const bodies=['V12','RS','LM','GTX'];
+const defaults=[
+  {paint:4,scheme:2,accent:3,rims:0},
+  {paint:3,scheme:1,accent:2,rims:1},
+  {paint:2,scheme:3,accent:0,rims:0},
+  {}
+];
 const splitter=typeof Intl.Segmenter==='function'?new Intl.Segmenter('ru'):null;
 export function plateText(value=''){
   const str=String(value??'').replace(/[\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/g,'').slice(0,200);
@@ -15,7 +22,18 @@ export function clean(car={}) {
     shape:[0,1,2,3].includes(car?.shape)?car.shape:stock.shape,plate:plateText(car?.plate).trim(),name:name||stock.name,number:Number.isInteger(car?.number)&&car.number>=1&&car.number<=99?car.number:21,
     paint:colors[car?.paint]?Number(car.paint):stock.paint,rims:[1,2].includes(car?.rims)?car.rims:(car?.rims===0?0:stock.rims),wing:car?.wing!==false,stripe:car?.stripe!==false};
 }
+// A 1.2 save has just the active car. Keep it intact and give the other
+// slots independent setups. Only the selected car enters a race snapshot.
+export function collection(active,saved) {
+  const selected=clean(active);
+  return defaults.map((preset,shape)=>{
+    if(shape===selected.shape)return selected;
+    if(saved?.[shape]?.shape===shape)return clean(saved[shape]);
+    return {...stock,...preset,shape,name:selected.name,number:selected.number,plate:selected.plate};
+  });
+}
 export function gridCars({pilot,car}) {
+  car=clean(car);
   return PILOTS.map((p,i)=>i===pilot ? {...car,color:colors[car.paint]} :
     {shape:((car.shape??0)+i+3-pilot)%3,number:p.number===car.number?46:p.number,name:p.name,
       color:[['#fb3c1a','#1eaaff','#a379ff'],['#eefaff','#ff7021','#34e7c7']][car.paint===i+1 ? 1:0][i],

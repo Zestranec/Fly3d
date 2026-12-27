@@ -40,7 +40,22 @@ for(const [name,engine,settings] of tests) {
       await page.waitForTimeout(300);await shot('compact');await fit();
       await page.setViewportSize({width:1366,height:768});
     }
-    await click('#garage');await page.fill('#carName','Вихрь');await page.fill('#carNo','33');
+    await click('#garage');
+    const body=i=>click('#shape button[value="'+i+'"]');
+    const value=id=>page.getAttribute('#'+id+' [aria-pressed=true]','value');
+    for(let i=0;i<3;i++){
+      await body(i);await page.waitForTimeout(120);
+      await shot(['v12','rs','lm'][i]);
+      await page.fill('#plate','ТЕСТ '+i);
+      await page.fill('#carNo',String(i+10));
+      await click('#paints button[value="'+i+'"]');
+      await click('#rims button[value="'+(2-i)+'"]');
+      await click('#scheme button[value="'+(i+1)+'"]');
+      await click('#accent button[value="'+(i+2)+'"]');
+      if(i===1)await click('#wing');
+      if(i===2)await click('#stripe');
+    }
+    await body(3);await page.fill('#carName','Вихрь');await page.fill('#carNo','33');
     await click('#shape button:last-child');await click('#scheme button:last-child');
     await click('#accent button:nth-child(4)');await click('#rims button:last-child');await page.fill('#plate','НЕ ДОГОНИШЬ😜');
     await page.waitForTimeout(140);await shot('plate');
@@ -48,6 +63,23 @@ for(const [name,engine,settings] of tests) {
     await open();
     assert.equal(await page.textContent('#name'),'Вихрь');
     assert.equal(await page.textContent('#number'),'№33');
+    await click('#garage');
+    for(let i=0;i<3;i++){
+      await body(i);
+      assert.equal(await page.inputValue('#plate'),'ТЕСТ '+i);
+      assert.equal(await page.inputValue('#carNo'),String(i+10));
+      assert.equal(await page.isChecked('#wing'),i!==1);
+      assert.equal(await page.isChecked('#stripe'),i!==2);
+      for(const [id,k] of Object.entries({shape:i,paints:i,rims:2-i,scheme:i+1,accent:i+2}))
+        assert.equal(await value(id),String(k));
+    }
+    await page.fill('#plate','ОТМЕНА');await click('#cancel');
+    await click('#garage');assert.equal(await value('shape'),'3');await body(2);
+    assert.equal(await page.inputValue('#plate'),'ТЕСТ 2');
+    await click('#save');await visible('#selection');await open();await click('#garage');
+    assert.equal(await value('shape'),'2');
+    assert.equal(await page.inputValue('#plate'),'ТЕСТ 2');
+    await body(3);await click('#save');await visible('#selection');
     const editKit=async()=>{
       await click('#garage');
       assert.equal(await page.inputValue('#plate'),'НЕ ДОГОНИШЬ😜');

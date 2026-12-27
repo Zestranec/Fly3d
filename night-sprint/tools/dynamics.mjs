@@ -5,11 +5,24 @@ import {pose,runoff,EDGE,frame,track,LAP} from '../src/physics.js';
 import {playback} from '../src/replay.js';
 import {outcome} from '../src/outcome.js';
 import {gearbox} from '../src/transmission.js';
-import {outfits,stock,plateText,clean} from '../src/garage.js';
+import {outfits,stock,plateText,clean,collection,gridCars} from '../src/garage.js';
 
 assert.equal(plateText('НЕ ДОГОНИШЬ😜!'), 'НЕ ДОГОНИШЬ😜');
 assert.equal(plateText('01234567890🏎️!'), '01234567890🏎️');
 assert.deepEqual(clean({name:'Тест',number:8,paint:0,rims:0}),{...stock,name:'Тест',number:8,paint:0,rims:0});
+const legacy={...stock,shape:1,paint:0,wing:false,plate:'ПОЙМАЙ'};
+const fleet=collection(legacy);
+assert.deepEqual(fleet[1],legacy);
+fleet[0].number=77;
+fleet[2].plate='ГАЗ!';
+assert.deepEqual(collection(fleet[3],structuredClone(fleet)),fleet);
+assert.deepEqual(fleet[1],legacy);
+for(const car of fleet)for(const pilot of PILOTS.keys()){
+  const field=gridCars({car,pilot});
+  assert.equal(new Set(field.map(c=>c.shape)).size,3);
+  assert.equal(field[pilot].shape,car.shape);
+  assert.equal(field[pilot].plate,car.plate);
+}
 assert.deepEqual(track(0),track(LAP));
 const road=Array.from({length:LAP},(_,s)=>track(s));
 assert.ok(road.some(p=>p.curve>.04) && road.some(p=>p.curve<-.04));

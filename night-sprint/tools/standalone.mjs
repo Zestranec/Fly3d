@@ -7,7 +7,7 @@ const read=f=>readFileSync(f,'utf8');
 const data=(file,type)=>'data:'+type+';base64,'+readFileSync(file).toString('base64');
 const bundle=execFileSync(process.env.ESBUILD||'esbuild',[
   'src/main.js','--bundle','--format=iife','--target=es2021','--minify','--alias:three=../vendor/three.module.js',
-],{encoding:'utf8',maxBuffer:4*1024*1024});
+],{encoding:'utf8',maxBuffer:12*1024*1024});
 const css=read('style.css').replace(/url\((fonts\/[^)]+)\)/g,(_,name)=>'url('+data(name,'font/woff2')+')');
 const notices=['../vendor/THREE_LICENSE','fonts/exo-2-OFL.txt','fonts/golos-text-OFL.txt'].map(read).join('\n');
 const html=read('index.html').replaceAll('favicon.svg',data('favicon.svg','image/svg+xml'))

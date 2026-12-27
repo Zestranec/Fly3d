@@ -59,13 +59,13 @@ export function grid(nx,ny,fn) {
   return g;
 }
 
-export function batch(group) {
+export function batch(group,keepIndex=false) {
   const mats=new Map();
   for(const m of [...group.children]) {
     if(!m.isMesh || m.userData.dynamic) continue;
     m.updateMatrix();
     if(!mats.has(m.material)) mats.set(m.material,[]);
-    const g=m.geometry.index?m.geometry.toNonIndexed():m.geometry.clone();
+    const g=m.geometry.index && !keepIndex?m.geometry.toNonIndexed():m.geometry.clone();
     mats.get(m.material).push(g.applyMatrix4(m.matrix));
     group.remove(m);
   }

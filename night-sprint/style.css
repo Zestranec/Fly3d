@@ -312,4 +312,27 @@ h2{font-size:30px}
 #custom .actions button{height:clamp(36px,5.25vh,59px)}
 @media(max-height:700px){#custom #vehicleOptions{gap:7px}#vehicleOptions .switch button{font-size:12px}}
 
+#custom .switch button{transition:transform .12s}
+/* Keep the car in sight while reaching the lower controls on short screens. */
+@media(max-width:780px) and (orientation:portrait){
+  #setup:has(#custom:not([hidden])){--bay:clamp(186px,28dvh,360px)}
+  #setup:has(#custom:not([hidden])) #showcase{min-height:var(--bay)}
+  #panel:has(#custom:not([hidden])){padding-block:12px max(12px,env(safe-area-inset-bottom))}
+  #custom{
+    max-height:max(230px,calc(100dvh - var(--head) - var(--bay) - 13px - max(12px,env(safe-area-inset-bottom))));
+    grid-template-rows:auto minmax(0,1fr) auto
+  }
+  #vehicleOptions,#driverOptions{overflow-y:auto;overscroll-behavior:contain;padding:4px;margin:-4px;scrollbar-width:thin}
+  #custom,#custom #vehicleOptions{gap:clamp(7px,1.05dvh,12px)}
+  #custom #vehicleOptions label{font-size:10px;margin-bottom:4px}
+  #custom #vehicleOptions .extras label{margin-bottom:0}
+}
+@media(max-width:780px) and (orientation:portrait) and (max-height:900px){
+  #vehicleOptions .detail{display:none}
+  #vehicleOptions>section:not(.fields,.extras){display:grid;grid-template-columns:73px 1fr;align-items:center;gap:4px}
+  #custom #vehicleOptions>section>label{margin:0;letter-spacing:1px}
+  #vehicleOptions .switch,#vehicleOptions .palette{gap:5px}
+  #vehicleOptions .switch button{font-size:12px}
+  #paints button{aspect-ratio:auto}
+}
 #rules a{color:var(--lime)}
