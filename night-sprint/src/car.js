@@ -6,6 +6,7 @@ const tire=metal(0x101115,.8,.02), carbon=metal(0x10131c,.34,.54);
 const steel=metal(0x8390a0,.25,.85), black=basic(0x05070c);
 const glass=metal(0x121e32,.115,.61,{envMapIntensity:.74});
 const white=basic(0xf5ffff), red=basic(0xff1914);
+for(const m of [tire,carbon,steel,black,glass,white,red])m.userData.shared=true;
 const flare=radial([[0,1],[.08,.7],[.19,.25],[.5,.052],[1,0]]);
 const soft=radial([[0,1],[.56,1],[.81,.53],[1,0]]);
 
@@ -196,15 +197,15 @@ export function makeCar(car) {
   mesh(parts,new T.PlaneGeometry(.5,.16),basic(0xffffff,{map:label}),-2.283,.38,0).rotation.y=-PI/2;
   for(const s of [-1,1]) {
     const head=(u,v,offset)=>{
-      const x=2.241-u*.168-v*.142;
-      const z=.457+u*.406+v*.078;
+      const x=2.274-u*.114-v*.178;
+      const z=.436+u*.378+v*.079;
       const [,y]=shell(x,z/(profile(x)[1]-.036));
-      return [x,y+.011+offset,s*z];
+      return [x,y+.014+offset,s*z];
     };
     panel(black,18,8,(u,v)=>head(u,v,0));
-    for(const v0 of [.16,.66]) panel(white,12,1,(u,v)=>head(.06+.88*u,v0+v*.137,.006));
+    for(const v0 of [.16,.66]) panel(white,12,1,(u,v)=>head(.06+.88*u,v0+v*.18,.008));
     panel(black,1,1,(u,v)=>[2.316-.043*u,.158+.215*v,s*(.617+.224*u-.024*v)]);
-    for(let j=0;j<3;j++) box(parts,carbon,2.293,.194+.057*j,s*.72,.03,.021,.224).rotation.y=s*.22;
+    for(let j=0;j<3;j++) box(parts,carbon,2.303,.195+.055*j,s*.714,.024,.016,.176).rotation.y=s*.18;
     beam(parts,paint,[2.32,.154,s*.53],[2.227,.154,s*.905],.028,.036);
     beam(parts,carbon,[2.307,.109,s*.43],[2.173,.109,s*.96],.052,.07);
     for(let j=0;j<4;j++) {
@@ -212,8 +213,8 @@ export function makeCar(car) {
       const [,y,z]=shell(x,.573*s);
       box(parts,carbon,x,y+.005,z,.041,.018,.17).rotation.x=-s*.12;
     }
-    halo(body,2.247,.567,s*.68,0x93dfff,1.36,.71);
-    halo(body,2.253,.572,s*.68,0xeaffff,.36,1);
+    halo(body,2.246,.58,s*.68,0x93dfff,1.16,.64);
+    halo(body,2.259,.58,s*.68,0xeaffff,.36,1);
     box(parts,red,-2.296,.563,s*.611,.019,.067,.407);
     stops.push(halo(body,-2.333,.556,s*.675,0xff1a0c,1.17,.38));
     const exhaust=mesh(parts,new T.CylinderGeometry(.073,.073,.19,16),steel,-2.234,.23,.663*s);
@@ -226,12 +227,30 @@ export function makeCar(car) {
   }
   if(car.wing) box(parts,carbon,-2.062,1.068,0,.301,.056,1.98).rotation.z=-.106;
   batch(parts);
+  // One cosmetic deformation on impact. Always restore the clean geometry
+  // on rewind or return to garage. Wheel transforms stay independent.
+  let dent=false;
+  function damage(hit) {
+    if(hit===dent) return;
+    dent=hit;
+    for(const m of parts.children) {
+      const p=m.geometry.getAttribute('position');
+      m.userData.original??=p.array.slice();
+      p.array.set(m.userData.original);
+      if(hit)for(let k=0;k<p.count;k++) {
+        const x=p.getX(k),z=p.getZ(k), amount=Math.max(0,x-1.82);
+        if(amount) p.setXYZ(k,x-amount*.59,p.getY(k)+amount*(.17+.12*cos(z*29)),z*.96);
+      }
+      p.needsUpdate=true;
+    }
+  }
   const shadow=mesh(group,new T.PlaneGeometry(6.42,3.31),
     basic(0x02030a,{map:soft,transparent:true,opacity:.99,depthWrite:false}),0,.016,0);
   shadow.rotation.x=-PI/2;
   const lamp=basic(0xbde6ff,{map:soft,transparent:true,opacity:.158,blending:T.AdditiveBlending,depthWrite:false});
   for(const s of [-1,1]) mesh(group,new T.PlaneGeometry(6,1.35),lamp,4.45,.019,s*.8).rotation.x=-PI/2;
   return {group,body,move(p) {
+    damage(Boolean(p.dnf));
     group.position.set(p.x,0,p.z);
     group.rotation.y=p.yaw;
     body.rotation.set(p.roll,0,p.pitch);

@@ -24,7 +24,7 @@ function skyline(group,next) {
   const windows=texture(512,1024,(c,w,h)=>{
     c.fillStyle='#0a1120';c.fillRect(0,0,w,h);
     for(let j=0;j<125;j++)for(let i=0;i<40;i++){
-      c.fillStyle=next()>.948?['#dfb590','#9ecff9','#567ea9'][i%3]:['#172543','#0b1528','#233150'][Math.floor(next()*3)];
+      c.fillStyle=next()>.932?['#dfb590','#9ecff9','#567ea9'][i%3]:['#172543','#0b1528','#233150'][Math.floor(next()*3)];
       c.fillRect(i*13,j*8,10,5);
     }
   });
@@ -33,7 +33,7 @@ function skyline(group,next) {
   const blink=basic(0xff3f43);
   for(let i=0;i<155;i++){
     const a=2*PI*i/155,d=206+next()*124, x=d*Math.cos(a),z=d*Math.sin(a);
-    const h=14+next()**2*54, w=10+next()*19;
+    const h=17+next()**2*58, w=10+next()*19;
     box(group,city,x,h*.5-1,z,w,h,w*.85);
     const color=lights[i%4];
     if(next()<.64) {
@@ -211,11 +211,16 @@ export function road(scene,reflection) {
         float ruts=sin(z*4.+sin(x*.037)*3.);
         vec3 color=vec3(.047,.058,.081)*(1.+n*.94+n2*.32+patches*.18+ruts*.135)*(1.-.56*w);
         color*=.76+.22*cos(x*.171)+.1*sin(x*.418);
-        float grid=abs(mod(x+5.,10.)-5.);
-        float lane=abs(mod(z+1.64,3.28)-1.64);
+        float grid=abs(mod(x+7.33,10.)-5.);
+        float lane=abs(mod(z+.29,3.28)-1.64);
         float mark=max(1.-smoothstep(.04,.08,abs(abs(z)-7.62)),
           max((1.-smoothstep(.04,.067,abs(grid-2.85)))*step(lane,1.28),
             (1.-smoothstep(.04,.067,abs(lane-1.24)))*step(2.07,grid)*step(grid,2.85))*step(abs(z),5.));
+        if(min(x,${LAP.toFixed(5)}-x)>25. && abs(z)<7.2) {
+          mark=(1.-smoothstep(.028,.06,abs(abs(z)-6.25)))*step(grid,1.3)*.65;
+          float rubber=1.-smoothstep(.06,.22,abs(abs(z+1.6*cos(x*.01552))-.84));
+          color*=1.-.24*rubber;
+        }
         color=mix(color,vec3(.52,.61,.72)*(.69+.5*n),mark*.73);
         if(abs(z)>8.) color=mod(floor(x/2.),2.)<.5 ? vec3(.76,.88,.93):vec3(.23,.37,.012);
         if(min(x,${LAP.toFixed(5)}-x)<.66) color=vec3(mod(floor(x/.33)+floor(z/.33),2.)*.75+.026);

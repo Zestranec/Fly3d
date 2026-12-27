@@ -16,6 +16,17 @@ export class Director {
     camera.lookAt(.15,.619,70);
     camera.updateProjectionMatrix();
   }
+  photo(plan,order) {
+    const {camera}=this, aspect=innerWidth/innerHeight;
+    const [a,b]=plan.order.slice(0,2).map(i=>order.find(p=>p.i===i));
+    const center=track((a.s+b.s)/2-2.33,(a.lane+b.lane)/2);
+    // Keep both noses and the line in frame even if the player finished third.
+    const d=aspect<1?14:10;
+    camera.position.set(center.x,aspect<1?12:10,center.z-d);
+    camera.clearViewOffset();camera.aspect=aspect;
+    camera.fov=aspect<1?76:44;
+    camera.lookAt(center.x,.38,center.z);camera.updateProjectionMatrix();
+  }
   race(plan,order,t,dt,cut) {
     const {camera}=this, aspect=innerWidth/innerHeight;
     const me=order.find(p=>p.i===plan.config.pilot),active=order.filter(p=>!p.dnf);

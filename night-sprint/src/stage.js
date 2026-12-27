@@ -34,10 +34,13 @@ export function stage(canvas) {
     if(cache[id]){
       const old=cache[id].car.group;
       world.remove(old);
+      const resources=new Set();
       old.traverse(m=>{
-        if(m.isMesh)m.geometry.dispose();
-        if(m.material?.map?.image?.width>=256 && m.material.map.image.width!==512) m.material.map.dispose();
+        if(m.isMesh)resources.add(m.geometry);
+        if(m.material?.map?.image?.width>=256)resources.add(m.material.map);
+        if(m.material && !m.material.userData.shared)resources.add(m.material);
       });
+      resources.forEach(item=>item.dispose());
     }
     cache[id]={key,car:item};
     world.add(item.group);
@@ -75,10 +78,14 @@ export function stage(canvas) {
       cars=spec.map((c,i)=>model((i+3-plan.config.pilot)%3,c));
       cars.forEach(car=>car.group.visible=true);
     },
-    race(plan,order,t,dt,cut) {
+    race(plan,order,t,dt,cut,close=false) {
       for(const p of order)cars[p.i].move(p);
-      director.race(plan,order,t,dt,cut);
+      if(close)director.photo(plan,order);
+      else director.race(plan,order,t,dt,cut);
       render(plan.config.weather,t,order,plan);
+      const car=cars[plan.config.pilot];
+      const marker=new T.Vector3(0,1.85,0).add(car.group.position).project(camera);
+      return {x:(1+marker.x)*.5*innerWidth,y:(1-marker.y)*.5*innerHeight};
     }
   };
 }

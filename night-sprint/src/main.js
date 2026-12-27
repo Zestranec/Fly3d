@@ -68,6 +68,7 @@ function ticket() {
   const enough=valid&&n*100<=wallet.balance;
   text('return',valid?money(n*odds100):'—');
   text('profit',valid?signed(n*(odds100-100)):'');
+  $('return').parentElement.classList.toggle('stack',n*odds100>=100000);
   $('confirm').disabled=!enough||busy;
   $('confirm').querySelector('span').textContent=!valid?'Укажите ставку':enough?'Старт за '+n+' кр.':'Не хватает кредитов';
   $('minus').disabled=n<=1;
@@ -195,7 +196,9 @@ function tick(now) {
   const elapsed=(now-zero)/1000*(debug?Math.min(50,Math.max(1,Number(qs.get('speed'))||1)):1);
   if(elapsed>=play.length)return end();
   const {t,me,order,lost}=play.sample(elapsed);
-  view.race(play.plan,order,t,(now-lastTick)/1000,!lastTick);
+  const marker=view.race(play.plan,order,t,(now-lastTick)/1000,!lastTick,play.close);
+  show('marker',!play.close && !me.dnf && marker.y>80 && marker.y<innerHeight-65);
+  $('marker').style.transform='translate3d('+Math.round(marker.x-16)+'px,'+Math.round(marker.y-19)+'px,0)';
   lastTick=now;
   show('lights',t<.51);
   if(t<.51) {
@@ -210,6 +213,7 @@ function tick(now) {
     });
     current.prev=key;
   }
+  if(!replay)text('lap',t>=DRIVE?'ФИНИШ':'КРУГ 1 / 1');
   text('clock',Math.max(0,Math.min(t,DRIVE)).toFixed(2).replace('.',','));
   $('mySpeed').innerHTML=me.dnf?'Сход':me.finish?(me.rank+1)+'-е место':Math.round(me.speed*3.6)+' <span>км/ч</span>';
   $('distance').style.transform='scaleX('+Math.min(1,Math.max(0,t/DRIVE))+')';

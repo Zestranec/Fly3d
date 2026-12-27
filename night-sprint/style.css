@@ -225,3 +225,13 @@ h2{font-size:30px}
   #showcase{min-height:188px}
   .identity{bottom:2%}
 }
+#marker{position:absolute;left:0;top:0;width:32px;height:18px;line-height:18px;background:var(--lime);font-weight:800;font-size:10px;color:#0a1009;text-align:center;border-radius:4px;box-shadow:0 2px 6px #0007;pointer-events:none}
+#marker::after{content:"";position:absolute;top:100%;left:11px;border:5px solid transparent;border-top-color:var(--lime)}
+#hud{z-index:1}
+@media(min-width:781px){body.racing .shade{background:linear-gradient(to bottom,#030714e6,transparent 28%,transparent 72%,#020511ba)}}
+.pay .stack{flex-direction:column;align-items:flex-end;justify-content:center;gap:0;line-height:1.04}
+.pay .stack b{font-size:15px}
+.pay .stack span{font-size:12px}
+#lost button{width:auto;flex-shrink:0}
+#lost .cta{min-width:105px}
+#lost b{flex-shrink:0}

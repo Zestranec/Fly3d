@@ -35,6 +35,11 @@ for(const [name,engine,settings] of tests) {
     };
     await open();
     await shot('start');await fit();
+    if(name==='desktop'){
+      await page.setViewportSize({width:375,height:667});
+      await page.waitForTimeout(300);await shot('compact');await fit();
+      await page.setViewportSize({width:1366,height:768});
+    }
     await click('#garage');await page.fill('#carName','Вихрь');await page.fill('#carNo','33');
     await click('#paints button:nth-child(3)');await click('#wing');await click('#save');await visible('#selection');
     await open();
@@ -45,6 +50,28 @@ for(const [name,engine,settings] of tests) {
     await page.fill('#stake','1001');assert.ok(await page.isDisabled('#confirm'));
     await page.fill('#stake','20');assert.equal(await page.textContent('#return'),'32,80');
     await click('#help');await click('#close');
+    if(name==='desktop'){
+      const state=()=>page.evaluate(()=>JSON.parse(localStorage.getItem('night-sprint.1')));
+      await click('#pilots button:nth-child(2)');
+      await page.evaluate(()=>{const b=document.querySelector('#confirm');b.click();b.click()});
+      await visible('#hud');
+      const started=await state();
+      assert.equal(started.balance,98000);
+      assert.equal(started.serial,1);
+      await page.reload();await visible('#hud');
+      assert.deepEqual(await state(),started);
+      // Resume an elapsed round in the same context to verify settlement on reload.
+      await page.evaluate(()=>{
+        const key='night-sprint.1',s=JSON.parse(localStorage.getItem(key));
+        s.pending.at-=23000;localStorage.setItem(key,JSON.stringify(s));
+      });
+      await page.reload();await visible('#result');
+      const closed=await state();
+      assert.equal(closed.pending,null);
+      assert.equal(closed.balance,98000+(started.pending.order.slice(0,2).includes(1)?3000:0));
+      await open();
+      assert.deepEqual(await state(),closed);
+    }
     if(name!=='desktop') {
       const {width,height}=page.viewportSize();
       await page.setViewportSize({width:height,height:width});await page.waitForTimeout(250);
@@ -68,7 +95,7 @@ for(const [name,engine,settings] of tests) {
     await open('?debug&case=photo&speed=5');
     await click('#free');await visible('#result');
     assert.match(await page.textContent('#replay'),/Фотофиниш/);
-    await click('#replay');await visible('#stopReplay');await visible('#result');
+    await click('#replay');await visible('#stopReplay');await page.waitForTimeout(1110);await shot('photo');await visible('#result');
     assert.equal((await wallet()).balance,100000);
     assert.deepEqual(errors,[]);
     console.log(name,'passed');

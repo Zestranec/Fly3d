@@ -16,7 +16,7 @@ export function scenario(config, order=outcome(config)) {
   const lead=order.length>1 ? gap(next) : 0;
   const last=order.length>2 ? .11+.84*next() : 0;
   const times=[DRIVE-last-lead, DRIVE-last, DRIVE].slice(0,order.length);
-  const lanes=next()<.5 ? [0,2,1] : [1,2,0];
+  const lanes=[[0,1,2],[2,1,0],[1,0,2],[2,0,1],[0,2,1],[1,2,0]][Math.floor(next()*6)];
   // Retirements need a clear run-off. With two incidents use opposite rails.
   for(const [k,id] of out.entries()) {
     const target=k===0?2:0;
