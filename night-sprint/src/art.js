@@ -16,7 +16,7 @@ const paths={
 };
 export const icon=k=>'<svg aria-hidden="true" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.85" viewBox="0 0 24 24">'+paths[k]+'</svg>';
 
-export function helmet(i,paint,visor) {
+export function helmet(i,paint,visor,trim="#fff") {
   const color=paint||['#ff5124','#28b7fe','#bd75ff'][i];
   const dark=paint?'#0e1726':['#92110a','#1240b5','#5714bd'][i];
   const stripes=[
@@ -32,12 +32,12 @@ export function helmet(i,paint,visor) {
     <path d="M11 53Q-1 22 21 9 39-2 61 9 73 14 77 30L80 57 74 64 25 61Z" fill="#060911" stroke="#525762"/>
     <path d="M12 51Q2 21 24 10 47-2 66 15L74 25 67 38 79 48 79 56 70 60 41 55 24 57Z" fill="url(#shell${i})"/>
     <path d="${stripes[i]}" fill="#10131e"/>
-    <path d="M16 21Q31 3 60 12L37 10Z M13 37 31 50 16 44Z M35 54 62 52 73 59Z" fill="#fff" opacity=".8"/>
+    <path d="M16 21Q31 3 60 12L37 10Z M13 37 31 50 16 44Z M35 54 62 52 73 59Z" fill="${trim}" opacity=".94"/>
     <path d="M39 28Q55 22 74 24L79 41 57 43 41 36Z" fill="url(#glass${i})" stroke="#030509" stroke-width="2"/>
     <path d="m43 28 26-3-16 4 12 9-19-6Z" fill="#7fa7cd" opacity=".56"/>
     <path d="m45 21 18-3 9 4zM58 44l17-2 4 6-9 4ZM22 54l8-5 17 5 24 6-30-2Z" fill="#0b0d17"/>
     <path d="M60 45 76 43M57 47l9 5M14 48l19 8" fill="none" stroke="#fff" opacity=".68" stroke-width="1.4"/>
     <circle cx="40" cy="31" r="6.1" fill="#161925" stroke="#bcc1cf"/><circle cx="40" cy="31" r="2.8" fill="#5c677c"/>
-    <path d="M35 41 64 53 46 50Z" fill="#fff"/><path d="M19 58 77 63 66 66Z" fill="#06070e"/>
+    <path d="M35 41 64 53 46 50Z" fill="${trim}"/><path d="M19 58 77 63 66 66Z" fill="#06070e"/>
   </svg>`;
 }

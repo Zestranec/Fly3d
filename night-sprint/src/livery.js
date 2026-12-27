@@ -71,7 +71,7 @@ export function numberMark(car,spec){
     // The top texels must stay transparent outside the projected number.
     c.fillStyle='#0a0e14';c.fillRect(242,7,542,471);
     c.fillStyle='#f9fbfd';c.fillRect(255,66,516,398);
-    c.textAlign='center';c.font='italic 1000 48px Arial';c.fillText('S P R I N T    /    GT',512,51);
+    c.textAlign='center';c.font='italic 1000 48px Arial';c.fillText('A P E X   S P R I N T',512,51);
     c.fillStyle='#0e1014';c.font='italic 1000 394px Arial';c.fillText(car.number,490,405,490);
     c.fillStyle='#131720';c.fillRect(800,86,203,72);
     c.fillStyle='#fff';c.font='italic 900 61px Arial';c.fillText(spec.id,902,144);

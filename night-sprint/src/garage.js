@@ -50,6 +50,6 @@ export function outfits(saved) {
     const kit=saved?.[i];
     const value=(k,n,def)=>Number.isInteger(kit?.[k]) && kit[k]>=0 && kit[k]<n?kit[k]:def;
     return {suit:value('suit',6,i),shell:value('shell',6,i),visor:value('visor',4,[3,0,1][i]),
-      pattern:value('pattern',3,i),pose:value('pose',2,i===1?1:0)};
+      trim:value('trim',6,[4,3,4][i]),pattern:value('pattern',3,i),pose:value('pose',3,i)};
   });
 }

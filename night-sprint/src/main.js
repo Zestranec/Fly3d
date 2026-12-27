@@ -1,5 +1,6 @@
 import {loadConcept} from './concept.js';
 import {loadCoupes} from './coupes.js';
+import {loadDrivers} from './driver.js';
 import {icon,helmet} from './art.js';
 import {PILOTS,TRACKS,GOALS,quote} from './model.js';
 import {newSeed} from './random.js';
@@ -28,7 +29,7 @@ function warn(msg) {
 }
 const db=store(debug,warn);
 let wallet=db.read(), car=clean(wallet.car), draft, fleet, mode='setup',angle=-.799;
-let kits=outfits(wallet.kits),fitting,tab='car',selectedPilot=0;
+let kits=outfits(wallet.kits),fitting,tab='car',selectedPilot=0,zoom=false;
 let weather=debug && Object.hasOwn(TRACKS,qs.get('weather'))?qs.get('weather'):'dry';
 let pilot=debug && [0,1,2].includes(+qs.get('pilot'))?+qs.get('pilot'):0;
 let goal=debug && qs.get('goal')==='top2'?'top2':'winner';
@@ -45,7 +46,7 @@ function preview() {
     if(!view || !['setup','garage'].includes(mode))return;
     const rect=$('showcase').getBoundingClientRect();
     const id=fitting?selectedPilot:pilot;
-    view.preview(draft??car,weather,rect,angle,id,(fitting??kits)[id],mode==='garage' && tab==='driver',mode==='garage' && tab==='car' && document.activeElement===$('plate'),mode==='garage' && tab==='car');
+    view.preview(draft??car,weather,rect,angle,id,(fitting??kits)[id],mode==='garage' && tab==='driver',mode==='garage' && tab==='car' && document.activeElement===$('plate'),mode==='garage' && tab==='car',zoom);
     if(!reducedMotion.matches && !document.hidden)idle=setTimeout(preview,48);
   });
 }
@@ -93,10 +94,10 @@ function update() {
   pressed('weather',weather);pressed('goal',goal);pressed('pilots',pilot);
   PILOTS.forEach((p,i)=>{
     const b=$('pilots').children[i];
-    const key=kits[i].shell+'-'+kits[i].visor;
+    const key=[kits[i].shell,kits[i].visor,kits[i].trim].join('-');
     if(b.dataset.kit!==key) {
       b.dataset.kit=key;
-      b.querySelector('svg').outerHTML=helmet(i,fabrics[kits[i].shell],shields[kits[i].visor]);
+      b.querySelector('svg').outerHTML=helmet(i,fabrics[kits[i].shell],shields[kits[i].visor],fabrics[kits[i].trim]);
       b.style.setProperty('--color',fabrics[kits[i].shell]);
     }
     const q=quote({weather,goal,pilot:i});
@@ -112,7 +113,7 @@ function edit() {
   pressed('scheme',draft.scheme);pressed('accent',draft.accent);pressed('shape',draft.shape);pressed('paints',draft.paint);pressed('rims',draft.rims);
   pressed('team',selectedPilot);pressed('garageTabs',tab);
   for(const key of Object.keys(fitting[selectedPilot]))pressed(key,fitting[selectedPilot][key]);
-  show('driverOptions',tab==='driver');show('vehicleOptions',tab==='car');
+  show('zoom',tab==='driver');show('driverOptions',tab==='driver');show('vehicleOptions',tab==='car');
   $('drag').setAttribute('aria-label',tab==='driver'?'Повернуть гонщика':'Повернуть машину');
   preview();update();
 }
@@ -133,7 +134,7 @@ async function closeGarage(save) {
     try {wallet=await db.change(w=>({...w,car:draft,fleet,kits:fitting}));car=wallet.car;kits=wallet.kits;pilot=selectedPilot;}
     catch {return warn('Не удалось сохранить машину')}
   }
-  draft=fitting=fleet=null;angle=-.799;$('drag').setAttribute('aria-label','Повернуть машину');screen('setup');
+  show('zoom',false);draft=fitting=fleet=null;angle=-.799;$('drag').setAttribute('aria-label','Повернуть машину');screen('setup');
 }
 
 function bind() {
@@ -156,11 +157,17 @@ function bind() {
   audio();
   $('sound').onclick=()=>{try{sound.toggle();audio()}catch{warn('Звук недоступен')}};
   $('garage').onclick=openGarage;
+  $('zoom').onclick=()=>{
+    zoom=!zoom;
+    $('zoom').setAttribute('aria-expanded',zoom);
+    text('zoom',zoom?'В полный рост':'Крупнее');
+    preview();
+  };
   buttons('garageTabs',{car:'Машина',driver:'Гонщик'},v=>{tab=v;angle=-.799;edit()});
   buttons('team',PILOTS.map(p=>p.name),v=>{selectedPilot=+v;edit()});
-  for(const key of ['suit','shell','visor','pattern','pose']){
+  for(const key of ['suit','trim','shell','visor','pattern','pose']){
     const palette=key==='visor'?shields:fabrics;
-    const words=key==='pose'?['На поясе','Свободная']:key==='pattern'?['Шеврон','Полосы','Диагональ']:null;
+    const words=key==='pose'?['Руки скрещены','Свободная','Шлем в руке']:key==='pattern'?['Шеврон','Полосы','Диагональ']:null;
     buttons(key,words??palette.map(()=>''),v=>{fitting[selectedPilot][key]=+v;edit()});
     if(!words)palette.forEach((c,i)=>{
       const b=$(key).children[i];b.style.setProperty('--color',c);
@@ -319,7 +326,7 @@ async function end() {
 
 async function boot(){
   try {
-    await Promise.all([loadConcept(),loadCoupes()]);
+    await Promise.all([loadConcept(),loadCoupes(),loadDrivers()]);
     bind();show('debug',debug);
     view=stage($('scene'));
     if(wallet.pending) {

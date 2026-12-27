@@ -20,6 +20,7 @@ for(const [name,engine,settings] of tests) {
     const shot=async label=>{if(screens)await page.screenshot({path:screens+'/'+name+'-'+label+'.jpg',quality:92})};
     async function open(query=''){
       await page.goto(root+query);
+      assert.equal(await page.title(),'Apex Sprint');
       await page.locator('#loading').waitFor({state:'hidden'});
       await page.waitForTimeout(300);
     }
@@ -92,12 +93,18 @@ for(const [name,engine,settings] of tests) {
     await editKit();
     await click('#shell button:nth-child(5)');await click('#visor button:nth-child(2)');
     await click('#pattern button:last-child');await click('#suit button:last-child');
-    await click('#pose button:first-child');await shot('driver');
+    await click('#trim button:nth-child(3)');await click('#pose button:first-child');await shot('driver');
+    await click('#team button:first-child');await click('#pose button:last-child');await click('#zoom');
+    await page.waitForTimeout(280);
+    assert.equal(await page.getAttribute('#zoom','aria-expanded'),'true');
+    await shot('portrait');await click('#zoom');
     await click('#save');await visible('#selection');
     await open();await editKit();
-    for(const [id,k] of Object.entries({suit:5,shell:4,visor:1,pattern:2,pose:0})){
+    for(const [id,k] of Object.entries({suit:5,trim:2,shell:4,visor:1,pattern:2,pose:0})){
       assert.equal(await page.getAttribute('#'+id+' [aria-pressed=true]','value'),String(k));
     }
+    await click('#team button:first-child');assert.equal(await value('pose'),'2');
+    await click('#team button:nth-child(2)');
     await click('#shell button:first-child');await click('#cancel');await editKit();
     assert.equal(await page.getAttribute('#shell [aria-pressed=true]','value'),'4');
     await click('#cancel');await visible('#selection');

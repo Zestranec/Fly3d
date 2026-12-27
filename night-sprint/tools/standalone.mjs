@@ -7,7 +7,7 @@ const read=f=>readFileSync(f,'utf8');
 const data=(file,type)=>'data:'+type+';base64,'+readFileSync(file).toString('base64');
 const bundle=execFileSync(process.env.ESBUILD||'esbuild',[
   'src/main.js','--bundle','--format=iife','--target=es2021','--minify','--alias:three=../vendor/three.module.js',
-],{encoding:'utf8',maxBuffer:12*1024*1024});
+],{encoding:'utf8',maxBuffer:24*1024*1024});
 const css=read('style.css').replace(/url\((fonts\/[^)]+)\)/g,(_,name)=>'url('+data(name,'font/woff2')+')');
 const notices=['../vendor/THREE_LICENSE','fonts/exo-2-OFL.txt','fonts/golos-text-OFL.txt'].map(read).join('\n');
 const html=read('index.html').replaceAll('favicon.svg',data('favicon.svg','image/svg+xml'))
@@ -16,4 +16,4 @@ const html=read('index.html').replaceAll('favicon.svg',data('favicon.svg','image
   .replace('<script type="module" src="src/main.js"></script>',()=>'<script>'+bundle.replaceAll('</script','<\\/script')+'</script>')
   .replace('</body>',()=>'<pre hidden>'+notices.replaceAll('&','&amp;').replaceAll('<','&lt;')+'</pre></body>');
 mkdirSync('dist',{recursive:true});
-writeFileSync('dist/Night-Oval.html',html);
+writeFileSync('dist/Apex-Sprint.html',html);
