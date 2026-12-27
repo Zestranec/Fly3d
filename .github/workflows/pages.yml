@@ -20,12 +20,13 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - name: Check Night Oval sprint
+      - name: Check Apex Sprint
         run: |
           node night-sprint/tools/model.mjs
           node night-sprint/tools/track.mjs
           node night-sprint/tools/camera.mjs
           node night-sprint/tools/dynamics.mjs
+          node night-sprint/tools/motion.mjs
 
       - name: Check game logic
         if: github.ref != 'refs/heads/codex/night-sprint'
