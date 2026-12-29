@@ -6,6 +6,7 @@ import {rainGlass} from './lens.js';
 import {shutter} from './speed.js';
 import {tyres} from './tyres.js';
 import {particles} from './particles.js';
+import {waterLoss} from './puddles.js';
 import {effects} from './effects.js';
 import {driver} from './driver.js';
 import {makeCar} from './car.js';
@@ -31,7 +32,7 @@ export function stage(canvas,surfaces,plants) {
     scene.add(new T.HemisphereLight(0xe0e7ff,0xa0a4bc,.75));
   }
   const reflection=new T.WebGLRenderTarget(1,1);
-  const {screen,asphalt,base}=road(scene,reflection,ground);
+  const {screen,asphalt,base,poolTime,evaporation}=road(scene,reflection,ground);
   const plumes=particles(scene,air,screen),glass=rainGlass(renderer);
   const fx=effects(scene),cache=[],expose=shutter(renderer,air,light.sun,hdr);
   const low=matchMedia('(pointer:coarse)').matches;
@@ -70,12 +71,22 @@ export function stage(canvas,surfaces,plants) {
     fit();
     const wet=TRACKS[weather].wet;
     ground.wet.value=wet;
+    evaporation.value=waterLoss(wet);
+    poolTime.value=t;
     const p=order?.find(p=>p.i===director.anchor)??order?.[0];
     light.update(camera,wet,p,dt);flag(t,plan);
     if(wet>0) {
       base.visible=asphalt.visible=false;
-      world.scale.y=-1;world.position.y=p.y*2;
-      air.mirrored.value=true;air.mirrorLevel.value=p.y;
+      // One reflection pass for all pools. Match the plane to the local
+      // gradient so the reflected tyres meet the road on climbs too.
+      const x=-Math.sin(p.slope)*Math.cos(p.roadYaw),y=Math.cos(p.slope);
+      const z=Math.sin(p.slope)*Math.sin(p.roadYaw),d=-(x*p.x+y*p.y+z*p.z);
+      air.mirrorPlane.value.set(x,y,z,d);
+      world.matrixAutoUpdate=false;
+      world.matrix.set(1-2*x*x,-2*x*y,-2*x*z,-2*d*x,
+        -2*y*x,1-2*y*y,-2*y*z,-2*d*y,
+        -2*z*x,-2*z*y,1-2*z*z,-2*d*z, 0,0,0,1);
+      world.matrixWorldNeedsUpdate=true;
       scene.fog.density=.006+.004*wet;
       fx.update(t);
       renderer.shadowMap.autoUpdate=false;
@@ -84,8 +95,8 @@ export function stage(canvas,surfaces,plants) {
       renderer.render(scene,camera);
       camera.layers.enable(1);
       renderer.shadowMap.autoUpdate=true;
-      world.scale.y=1;world.position.y=0;
-      air.mirrored.value=false;scene.fog.density=0;
+      world.matrixAutoUpdate=true;
+      air.mirrorPlane.value.set(0,0,0,0);scene.fog.density=0;
       base.visible=asphalt.visible=true;
     }
     plumes.update(t);

@@ -1,7 +1,8 @@
 import * as T from 'three';
 import {exhaust} from './exhaust.js';
+import {historyRows} from './tyres.js';
 
-// Time and a vertex ID fully determine each particle. The four rows per car
+// Time and a vertex ID fully determine each particle. The rows per car
 // come from the same 48 Hz path used for tyre tracks. Interpolate the basis
 // vectors rather than yaw to avoid discontinuities during spins.
 const shared=/* glsl */`
@@ -14,6 +15,7 @@ const shared=/* glsl */`
     vec3 center,forward,right,up,velocity;
     float speed,accel,skid;
     vec2 water;
+    vec4 depths;
     float running;
   };
   vec4 noise4(uint seed){
@@ -29,13 +31,13 @@ const shared=/* glsl */`
   Car sampleCar(int driver,float birth){
     int end=textureSize(history,0).x-1;
     float index=clamp(birth*hz,0.,float(end));
-    int column=min(int(index),end-1),row=4*driver;
+    int column=min(int(index),end-1),row=${historyRows}*driver;
     float f=index-float(column);
     vec4 p=key(column,row,f),basis=key(column,row+1,f);
     vec4 v=key(column,row+2,f),w=key(column,row+3,f);
     vec3 forward=normalize(vec3(basis.x,basis.z,-basis.y));
     vec3 right=normalize(vec3(basis.y,basis.w,basis.x));
-    return Car(p.xyz,forward,right,normalize(cross(right,forward)),v.xyz,p.w,v.w,w.z,w.xy,w.w);
+    return Car(p.xyz,forward,right,normalize(cross(right,forward)),v.xyz,p.w,v.w,w.z,w.xy,key(column,row+4,f),w.w);
   }
   vec3 mount(Car car,vec3 local){
     return car.center+local.x*car.forward+local.y*car.up+local.z*car.right;
@@ -68,20 +70,27 @@ const sprayVertex=shared+/* glsl */`
     Car car=sampleCar(driver,birth);
     float water=signZ<0.?car.water.x:car.water.y;
     float power=smoothstep(.8,32.,car.speed+car.skid*11.);
-    float amount=water*(.08+.92*sqrt(power))*smoothstep(.3,5.,car.speed);
+    // Sample depth at birth, so a sheet thrown clear of a puddle continues
+    // to fly when the wheel reaches bare asphalt.
+    vec2 depths=nose||side?car.depths.xy:car.depths.zw;
+    float depthAtWheel=signZ<0.?depths.x:depths.y;
+    float splash=smoothstep(.035,.68,depthAtWheel)*smoothstep(2.,21.,car.speed);
+    float amount=(water*.32+.98*splash)*(.12+.88*sqrt(power))*smoothstep(.3,5.,car.speed);
     if(amount<.01 || a.w>.19+.81*sqrt(amount))return;
     vec4 dims=chassis[driver];
-    float x=nose?mix(dims.w,2.26,a.x):side?mix(dims.x,dims.w,a.x):dims.x-.12;
+    float x=nose?mix(dims.w,2.26,a.x):side?mix(dims.w-.72,dims.w,a.x):dims.x-.12;
     float z=nose?mix(.78,.96,r.z):side?1.:dims.y+(a.x-.5)*.24;
     vec3 origin=mount(car,vec3(x,.065+.08*a.z,signZ*z));
     float outward=nose?5.4+6.6*a.y:side?2.+5.5*a.y:(a.y-.32)*4.9;
     float lift=nose||side?.9+2.14*a.z:1.45+a.z*3.65+fine*3.1;
+    outward+=splash*(nose||side?3.+6.*a.y:1.2+5.4*a.y);
+    lift+=splash*(nose||side?3.1+5.*a.z:2.2+3.4*a.z);
     vec3 velocity=car.velocity*(nose?.92+.16*r.z:side?.59:(mist?.47:.14)+.37*a.z);
     velocity+=car.right*signZ*outward*(.42+.58*power);
     velocity+=car.up*lift*(.41+.59*power);
     // Finer drops entrain in the air faster, retaining less of the wheel's
     // forward velocity. A weak crosswind fans out the suspended spray.
-    float drag=mix(1.05,5.7,fine);
+    float drag=mix(1.05,5.7,fine)*(1.-.22*splash);
     vec3 force=vec3(.54*drag,-9.81,-.19*drag);
     vec3 shift=flight(velocity,force,drag,age);
     float above=dot(shift,car.up)+.08;
@@ -95,11 +104,11 @@ const sprayVertex=shared+/* glsl */`
     fade*=smoothstep(.85,3.8,depth)*(1.-smoothstep(42.,73.,depth));
     float sun=pow(max(0.,dot(normalize(world-cameraPosition),sunDirection)),7.)*(1.-.84*wet);
     vec3 base=mix(vec3(.48,.62,.75),vec3(.84,.91,1.),r.z);
-    vec3 lit=base*.71+vec3(3.42,1.54,.41)*sun*(.45+a.y);
+    vec3 lit=base*(.71+.28*splash)+vec3(3.42,1.54,.41)*sun*(.45+a.y);
     float px=.5*screen.y*projectionMatrix[1][1]/depth;
     if(mist){
-      gl_PointSize=clamp(px*(.208+age*(2.28+r.z)),2.,178.);
-      float cloud=(nose||side?.092:.109)*(.17+.83*power);
+      gl_PointSize=clamp(px*(.208+age*(2.28+r.z)+splash*.16),2.,178.);
+      float cloud=(nose||side?.092:.109)*(.17+.83*power)*(1.+.20*splash);
       tint=vec4(lit*vec3(.69,.78,.9),fade*amount*cloud*(1.-smoothstep(.17,.61,age)));
       streak=vec3(a.xy,0.);
     }else{
@@ -107,8 +116,8 @@ const sprayVertex=shared+/* glsl */`
       vec3 speed=force/drag+(velocity-force/drag)*exp(-age*drag);
       vec3 dir=mat3(viewMatrix)*speed;
       vec2 axis=dir.xy+view.xy*(dir.z/depth);
-      float diameter=px*mix(.017,.005,fine);
-      float len=clamp(diameter+px*length(axis)*.0032,1.44,11.);
+      float diameter=px*mix(.017,.005,fine)*(1.+.94*splash);
+      float len=clamp(diameter+px*length(axis)*(.0032+.0031*splash),1.44,18.);
       gl_PointSize=len;
       streak=vec3(normalize(axis+vec2(.0001)),len/max(1.06,diameter));
       tint=vec4(lit*(.84+.86*a.z),fade*sqrt(amount)*(.19+.42*r.z*r.z)*min(1.,diameter+.28));
@@ -201,7 +210,7 @@ export function particles(scene,air,screen){
   smoke.renderOrder=2;spray.renderOrder=3;rain.renderOrder=4;
   return {
     prepare(motion,cars,plan){
-      const texture=new T.DataTexture(motion.path,motion.count+1,cars.length*4,T.RGBAFormat,T.FloatType);
+      const texture=new T.DataTexture(motion.path,motion.count+1,cars.length*historyRows,T.RGBAFormat,T.FloatType);
       texture.needsUpdate=true;
       uniforms.history.value?.dispose();
       uniforms.history.value=texture;

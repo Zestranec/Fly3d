@@ -1,6 +1,7 @@
 import {TRACKS} from './model.js';
 import {DRIVE} from './scenario.js';
 import {track,LAP} from './circuit.js';
+import {puddleDepth} from './puddles.js';
 export {track,LAP};
 
 const PI=Math.PI, TAU=2*PI;
@@ -172,7 +173,8 @@ function control(plan,c,t,wet,road) {
   const overrun=active*water*overload*(.43+.32*room)*clamp(braking-drive,-1,1)
     *(1-ease(49,68,speed*scale))
     *ease(1.05,2.25,t)*(1-ease(LAP-95,LAP-43,s));
-  return {lane:lane+push,drift,wheelspin,overrun};
+  return {lane:lane+push,drift,wheelspin,overrun,
+    clearance:active*(.48+.52*room)*ease(6,29,speed)};
 }
 
 // Cubic B-spline convolved with a symmetric five-point low-pass kernel.
@@ -194,13 +196,44 @@ function path(plan,c,t,wet,road) {
     samples[i]=control(plan,c,i/8,wet,road);
   }
   const weights=splineWeights(x);
-  let lane=0,drift=0,wheelspin=0,overrun=0;
+  let lane=0,drift=0,wheelspin=0,overrun=0,clearance=0;
   for(let i=0;i<8;i++){
     const sample=samples[k-3+i],w=weights[i];
     lane+=w*sample.lane;drift+=w*sample.drift;wheelspin+=w*sample.wheelspin;
     overrun+=w*sample.overrun;
+    clearance+=w*sample.clearance;
   }
-  return {lane,drift,wheelspin,overrun};
+  return {lane,drift,wheelspin,overrun,clearance};
+}
+
+// Unequal drag across the two sides pulls the nose towards deeper water.
+// Reference contact points belong to the simulation, independent of which
+// cosmetic body is fitted. Sample the intended path before the correction.
+const strikes=new WeakMap();
+function waterPull(plan,c,t,wet,road){
+  if(!wet || t<.5)return 0;
+  let hits=strikes.get(c);
+  if(!hits){hits=[];strikes.set(c,hits)}
+  const u=t*24,end=Math.floor(u);
+  let pull=0;
+  for(let i=Math.max(0,end-11);i<=end;i++){
+    if(hits[i]===undefined){
+      const time=i/24,p=path(plan,c,time,wet,road);
+      const s=run(c,time,wet,road)-2.33+p.overrun;
+      const side=d=>.63*puddleDepth(s+1.42,p.lane+d-1.42*p.drift,wet)
+        +.37*puddleDepth(s-1.42,p.lane+d+1.42*p.drift,wet);
+      const left=side(-.84),right=side(.84);
+      // When both sides ride on water the car can run wide in a bend.
+      const wash=Math.min(left,right)*clamp(23*track(s).curve,-1,1);
+      hits[i]=p.clearance*(right-left+.52*wash)*(1-ease(5,6.1,Math.abs(p.lane)))
+        *(1-ease(LAP-24,LAP-10,s));
+    }
+    // Causal half-second pulse. Zero slope at entry and on recovery,
+    // independent of playback FPS, even after jumping back in a replay.
+    const age=(u-i)/12;
+    pull+=hits[i]*age*age*(1-age)*(1-age)*2.5;
+  }
+  return pull;
 }
 
 function travelTime(c,t) {
@@ -221,7 +254,10 @@ function position(plan,c,t,wet,road) {
     : c.touch>=0 ? pulse(7.84,8.35,8.62,9.12,at) : 0;
   const smooth=ease(.45,1.05,at)*(1-locking);
   const sample=smooth ? path(plan,c,at,wet,road):null;
+  const tug=smooth && wet && s<LAP ? waterPull(plan,c,at,wet,road)*smooth
+    *(1-ease(LAP-14,LAP,s))*(1-ease(-.56,0,dt)):0;
   let lane=sample?sample.lane*smooth:0,slip=0;
+  lane+=.38*tug;
   if(smooth<1)lane+=line(plan,c,at,s,wet,road)*(1-smooth);
   s+=smooth*(sample?.overrun??0);
   if(dt>0 && off) {
@@ -235,8 +271,8 @@ function position(plan,c,t,wet,road) {
     if(c.impact && c.slot===1 && c.spin) slip=-TAU*ease(.24,2.41,t-c.impact);
     if(c.error)slip=(c.slot===1?-1:1)*.105*pulse(9.9,10.48,10.56,11.31,t);
   }
-  return {...track(s-2.33,lane),s,lane,slip,
-    drift:smooth*(sample?.drift??0),wheelspin:smooth*(sample?.wheelspin??0)};
+  return {...track(s-2.33,lane),s,lane,slip,tug,
+    drift:smooth*(sample?.drift??0)-.063*tug,wheelspin:smooth*(sample?.wheelspin??0)};
 }
 export function pose(plan,c,t) {
   const {wet,grip}=TRACKS[plan.config.weather],h=.075,road=pace[plan.config.weather];

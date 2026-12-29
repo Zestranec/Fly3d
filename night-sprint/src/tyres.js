@@ -1,6 +1,9 @@
 import {pose,clamp,surfaceWater} from './physics.js';
 import {TOTAL,LIGHTS} from './scenario.js';
 import {TRACKS} from './model.js';
+import {puddleDepth} from './puddles.js';
+
+export const historyRows=5;
 
 // Difference between tread speed and ground speed (m/s) under power.
 export const excessSpeed=p=>p.wheelspin*(8+Math.min(10,p.speed*.38));
@@ -10,14 +13,15 @@ export const excessSpeed=p=>p.wheelspin*(8+Math.min(10,p.speed*.38));
 export function tyres(plan,vehicles){
   const wet=TRACKS[plan.config.weather].wet;
   const hz=48,count=Math.ceil((TOTAL-LIGHTS)*hz);
-  // Four RGBA rows per driver. Reuse the wheel history pass for the GPU
+  // Five RGBA rows per driver. Reuse the wheel history pass for the GPU
   // emitters. This table is immutable for the entire race, including seeks.
-  const stride=4*(count+1),path=new Float32Array(stride*4*plan.cars.length);
+  const stride=4*(count+1),path=new Float32Array(stride*historyRows*plan.cars.length);
   const cars=plan.cars.map(car=>{
     const rear=vehicles?.[car.i].rear??{x:-1.42,z:.84};
+    const front=vehicles?.[car.i].front??{x:1.42,z:.84};
     const distance=[0],sides=[[],[]];
     const trace=wet===1?new Float32Array(3*(count+1)):null;
-    const start=car.i*4*stride;
+    const start=car.i*historyRows*stride;
     let last=0,gravel=1e4;
     for(let i=0;i<=count;i++){
       const p=pose(plan,car,i/hz),delta=excessSpeed(p)*p.scale;
@@ -39,6 +43,10 @@ export function tyres(plan,vehicles){
         const along=rear.x*u+d*v,offset=-rear.x*v+d*u;
         const water=surfaceWater(p.s-2.33+along,p.lane+offset,wet);
         path[k+3*stride+j]=water*(1-clamp((Math.abs(p.lane+offset)-8)/2));
+        // Separate contacts keep a glancing strike on one side of the car.
+        const f=(j?1:-1)*Math.abs(front.z);
+        path[k+4*stride+j]=puddleDepth(p.s-2.33+front.x*u+f*v,p.lane-front.x*v+f*u,wet);
+        path[k+4*stride+2+j]=puddleDepth(p.s-2.33+along,p.lane+offset,wet);
         const speed=clamp((p.speed+delta/p.scale-1)/36);
         sides[j].push({x:p.x+rear.x*cos+d*sin,y:p.y+along*p.slope,z:p.z-rear.x*sin+d*cos,
           cos,sin,water,speed,skid:p.skid});
