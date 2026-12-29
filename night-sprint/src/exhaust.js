@@ -6,7 +6,7 @@ const exhaustVertex=/* glsl */`
   varying vec4 vapor;
   varying vec4 swirl;
 
-  // Centres of the outlets in local metres, measured on the four bodies.
+  // Centres of the outlets in local metres, measured on each body.
   vec3 tailpipe(int shape,int slot){
     float side=slot%2==0?-1.:1.;
     if(shape==0)return vec3(-2.259,.315,side*.455);
@@ -16,6 +16,9 @@ const exhaustVertex=/* glsl */`
     if(shape==5)return vec3(-2.132,.585,side*.10);
     if(shape==6)return vec3(-2.274,.52,side*.325);
     if(shape==7)return vec3(-2.319,.675,side*.116);
+    if(shape==8)return vec3(-2.255,.23,side*.096);
+    if(shape==9)return vec3(-2.201,.245,side*.41);
+    if(shape==10)return vec3(-2.243,.29,side*.331);
     return vec3(-2.238,.246,side*.657);
   }
   void main(){

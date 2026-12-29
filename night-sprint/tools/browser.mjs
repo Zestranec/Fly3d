@@ -142,11 +142,12 @@ for(const [name,engine,settings] of tests) {
     await click('#garage');
     const body=i=>click('#shape button[value="'+i+'"]');
     const value=id=>page.getAttribute('#'+id+' [aria-pressed=true]','value');
-    assert.equal(await page.locator('#shape button').count(),8);
-    assert.equal(await value('shape'),'7');
-    for(let i=4;i<8;i++){
+    assert.equal(await page.locator('#shape button').count(),11);
+    assert.equal(await value('shape'),'8');
+    for(let i=4;i<11;i++){
       await body(i);await page.waitForTimeout(140);
-      await shot(['s8','xr','lmp','gt3'][i-4]);
+      await shot(['s8','xr','lmp','gt3','911','m4','488'][i-4]);
+      if(i>=8)assert.equal(await page.textContent('#identityTitle'),['Porsche 911 GT3','BMW M4 GT3','Ferrari 488 Pista Widebody'][i-8]);
       await page.fill('#plate','ГТ '+i);
       await click('#rims button[value="'+(i%3)+'"]');
       await click('#scheme button[value="'+(1+i%3)+'"]');
@@ -173,7 +174,7 @@ for(const [name,engine,settings] of tests) {
     assert.equal(await page.textContent('#name'),'Вихрь');
     assert.equal(await page.textContent('#number'),'№33');
     await click('#garage');
-    for(let i=4;i<8;i++){
+    for(let i=4;i<11;i++){
       await body(i);
       assert.equal(await page.inputValue('#plate'),'ГТ '+i);
       assert.equal(await value('rims'),String(i%3));

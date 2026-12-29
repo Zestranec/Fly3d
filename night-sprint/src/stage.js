@@ -25,6 +25,7 @@ export function stage(canvas,surfaces,plants) {
   const hdr=renderer.extensions.has('EXT_color_buffer_float')||renderer.extensions.has('EXT_color_buffer_half_float');
   const bay=studio(renderer,hdr);
   const director=new Director(), camera=director.camera;
+  camera.layers.enable(1);
   renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFSoftShadowMap;
   const air=atmosphere(),ground={...surfaces,...air,wheelPasses:{value:null}};
   ground.axles={value:Array.from({length:3},()=>new T.Vector4())};
@@ -88,7 +89,14 @@ export function stage(canvas,surfaces,plants) {
     const item=makeCar(car);
     if(cache[id])remove(cache[id].car.group);
     cache[id]={key,car:item};
-    item.group.traverse(m=>{if(m.isMesh && !m.material.transparent){m.castShadow=true;m.receiveShadow=true}});
+    item.group.traverse(m=>{
+      if(!m.isMesh)return;
+      if(m.material.userData.detail)m.layers.set(1);
+      if(!m.material.transparent){
+        m.castShadow=!m.material.userData.detail;
+        m.receiveShadow=true;
+      }
+    });
     world.add(item.group);
     return item;
   }

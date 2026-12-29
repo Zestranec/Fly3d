@@ -1,10 +1,10 @@
 # Apex Sprint
 
-[Играть в Apex Sprint 2.1](https://zestranec.github.io/Fly3d/night-sprint/). Интерфейс на русском, один круг со стартом с места, три пилота и только виртуальные кредиты. Нужен браузер с WebGL 2 и DecompressionStream.
+[Играть в Apex Sprint 2.2](https://zestranec.github.io/Fly3d/night-sprint/). Интерфейс на русском, один круг со стартом с места, три пилота и только виртуальные кредиты. Нужен браузер с WebGL 2 и DecompressionStream.
 
 ![Кадр из кинозаезда](cinema.jpg)
 
-Откройте [GT3 под дождём](https://zestranec.github.io/Fly3d/night-sprint/?cinema=rain&car=gt3) или [LMP на подсыхающей трассе](https://zestranec.github.io/Fly3d/night-sprint/?cinema=drying&car=lmp) и нажмите **Кинозаезд**. Камера сама сменит планы. На экране итога кнопка **Киноповтор** открывает для съёмки именно прошедшую гонку. Оба режима бесплатны.
+Выберите [Porsche 911 GT3](https://zestranec.github.io/Fly3d/night-sprint/?car=911&cinema=rain), [BMW M4 GT3](https://zestranec.github.io/Fly3d/night-sprint/?car=m4&cinema=drying) или [Ferrari 488 Pista Widebody](https://zestranec.github.io/Fly3d/night-sprint/?car=488&cinema=dry) и нажмите **Кинозаезд**. Камера сама сменит планы. На экране итога кнопка **Киноповтор** открывает для съёмки именно прошедшую гонку. Оба режима бесплатны.
 
 | Действие | Управление |
 |---|---|
@@ -32,7 +32,7 @@
 
 ![V12, RS и LM в гараже](lineup.jpg)
 
-В гараже можно независимо настроить восемь машин. В версии 2.1 к V12, RS, LM и GTX добавились S8, XR, LMP и GT3. Сохраните изменения, оставив выбранной машину, на которой хотите выйти на старт. Ссылки с параметром `car` позволяют примерить другой кузов без перезаписи гаража. [Авторы моделей, лицензии и пересборка из GLB и HDR](CREDITS.md).
+В гараже можно независимо настроить 11 машин. В первом ряду находятся три новые модели, во втором — S8, XR, LMP, GT3, V12, RS, LM и GTX. Сохраните изменения, оставив выбранной машину, на которой хотите выйти на старт. Ссылки с параметром `car` позволяют примерить другой кузов без перезаписи гаража. [Авторы моделей, лицензии и пересборка из GLB и HDR](CREDITS.md).
 
 ![Гром, Комета и Молния в трёх доступных позах](roster.jpg)
 
@@ -63,6 +63,7 @@ node night-sprint/tools/pages.mjs
 
 ```sh
 node night-sprint/tools/model.mjs
+node night-sprint/tools/garage.mjs
 node night-sprint/tools/track.mjs 3000
 node night-sprint/tools/dynamics.mjs
 node night-sprint/tools/camera.mjs
@@ -101,6 +102,9 @@ node night-sprint/tools/performance.mjs --spray
 | 1.10 | 59,96 | 16,8 мс |
 | 2.0 | 56,78 и 57,33 | 16,8 мс в обоих заездах |
 | 2.1 | 59,91 и 59,91 | 16,7 мс в обоих заездах |
+| 2.2 | 56,84 | 16,8 мс |
+
+В 2.2 на старте стоят Porsche, BMW и Ferrari. В контрольном прогоне под дождём большинство кадров визуализировалось в 1024 × 576 при окне 1366 × 768. Показатель относится к конкретному компьютеру.
 
 ### Предыдущие замеры
 
@@ -154,7 +158,7 @@ node night-sprint/tools/performance.mjs --spray
 | wake | Время прохода колёс, вытеснение воды и заполнение колей |
 | surfaces, textures/ | Загрузка карт цвета и нормалей, трипланарная проекция асфальта и травы, смешивание с разметкой и водой |
 | vegetation, vegetation-data | Модели деревьев и кустов, пучки травы, размещение, уровни детализации и групповая отрисовка |
-| car, concept, coupes, gt, unpack, lightmaps, livery | Загрузка и сборка восьми кузовов, материалы, отражения, колёса, обвесы, ливреи и номера |
+| car, concept, coupes, gt, unpack, lightmaps, livery | Загрузка и сборка 11 кузовов, материалы, отражения, колёса, обвесы, ливреи и номера |
 | tyres, transmission, instruments, sound | Контакт шин с дорогой, передачи и обороты, спидометр, мини-карта и синтез звуков |
 | garage, art, main | Настройки машины и гонщиков, графика интерфейса и управление |
 
