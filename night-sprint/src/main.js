@@ -1,5 +1,7 @@
 import {loadConcept} from './concept.js';
 import {loadCoupes} from './coupes.js';
+import {loadGT} from './gt.js';
+import {loadLighting} from './lightmaps.js';
 import {loadDrivers} from './driver.js';
 import {loadVegetation} from './vegetation.js';
 import {loadSurfaces} from './surfaces.js';
@@ -33,6 +35,9 @@ function warn(msg) {
 }
 const db=store(debug,warn);
 let wallet=db.read(), car=clean(wallet.car), draft, fleet, mode='setup',angle=-.799;
+// A showroom link previews one slot without overwriting the saved selection.
+const showcaseSlot=bodies.indexOf(qs.get('car')?.toUpperCase());
+if(showcaseSlot>=0&&!wallet.pending)car=collection(car,wallet.fleet)[showcaseSlot];
 let kits=outfits(wallet.kits),fitting,tab='car',selectedPilot=0,zoom=false;
 let weather=debug && Object.hasOwn(TRACKS,qs.get('weather'))?qs.get('weather'):
   Object.hasOwn(TRACKS,qs.get('cinema'))?qs.get('cinema'):'dry';
@@ -356,7 +361,7 @@ async function end() {
 
 async function boot(){
   try {
-    const [surfaces,plants]=await Promise.all([loadSurfaces(),loadVegetation(),loadConcept(),loadCoupes(),loadDrivers()]);
+    const [surfaces,plants]=await Promise.all([loadSurfaces(),loadVegetation(),loadConcept(),loadCoupes(),loadDrivers(),loadGT(),loadLighting()]);
     bind();show('debug',debug);
     view=stage($('scene'),surfaces,plants);
     if(wallet.pending) {

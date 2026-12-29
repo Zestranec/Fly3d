@@ -1,5 +1,22 @@
 # Материалы Apex Sprint
 
+## Кузова S8, XR, LMP и GT3
+
+Автор — [vinish.dev](https://vinish.dev/free-3d-models/). Модели из коллекций [Premium Modern Supercars](https://vinish.dev/free-3d-models/premium-modern-supercars) и [Premium Track Racers](https://vinish.dev/free-3d-models/premium-track-racers), их текстуры и адаптации в `src/gt-data.js` распространяются на условиях [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Обозначения в гараже придуманы для игры.
+
+| В гараже | Оригинал в формате GLB |
+|---|---|
+| S8 | [Slate Shark Supercar](https://vinish-characters.pages.dev/premium-modern-supercars/slate-shark-supercar.glb) |
+| XR | [Sharp Yellow Wedge](https://vinish-characters.pages.dev/premium-modern-supercars/sharp-yellow-wedge.glb) |
+| LMP | [Black Night Racer](https://vinish-characters.pages.dev/premium-track-racers/black-night-racer.glb) |
+| GT3 | [Orange Track Special](https://vinish-characters.pages.dev/premium-modern-supercars/orange-track-special.glb) |
+
+В основной сцене каждой модели изменены масштаб и группировка деталей. Сохранены исходная UV-развёртка и текстуры, запечено локальное затенение вершин. Исключены вспомогательные сетки и исходные анимации. Игра задаёт материалы, движение колёс и суппортов, посадку пилота, ливреи, светотехнику, спойлеры и таблички. Для пересборки поместите четыре GLB в один каталог и запустите `node night-sprint/tools/gt.mjs /путь/к/каталогу`.
+
+## Панорамы освещения
+
+[Studio Small 09](https://polyhaven.com/a/studio_small_09) для гаража и [Spruit Sunrise](https://polyhaven.com/a/spruit_sunrise) для трассы предоставлены Poly Haven по [CC0](https://creativecommons.org/publicdomain/zero/1.0/). Для пересборки скачайте [студию](https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/1k/studio_small_09_1k.hdr) и [восход](https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/1k/spruit_sunrise_1k.hdr) как `studio_small_09.hdr` и `spruit_sunrise.hdr`. Команда `node night-sprint/tools/lightmaps.mjs /путь/к/каталогу` упакует их в `src/light-data.js`.
+
 ## Кузова V12, RS и LM
 
 Автор трёх моделей — [vinish.dev](https://vinish.dev/free-3d-models/). Оригиналы из [каталога спортивных машин](https://vinish.dev/free-3d-models/sports-cars) и адаптированная геометрия в `src/coupes-data.js` доступны на условиях [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).

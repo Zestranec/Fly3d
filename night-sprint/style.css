@@ -60,6 +60,10 @@ header{text-shadow:0 2px 6px #000b;height:var(--head);display:flex;align-items:c
 #panel{width:var(--panel);flex-shrink:0;max-height:100%;overflow:auto;scrollbar-width:thin}
 #selection,#custom{display:grid;gap:var(--gap)}
 .switch,#paints,.extras{display:flex;gap:7px}
+#custom #shape{gap:4px}
+#custom #shape button{font:italic 780 clamp(11px,3vw,13px) Exo;border-radius:7px}
+#custom #shape button:nth-child(n+5){order:-1}
+#custom #shape button:nth-child(8){margin-right:5px}
 .switch button{font-size:14px;height:var(--small);flex:1;gap:6px;white-space:nowrap;color:#c3c9d6}
 #weather button{font-size:13px}
 #weather button:last-child{flex:1.37}

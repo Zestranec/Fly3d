@@ -1,6 +1,7 @@
 import * as T from 'three';
 import {assembleConcept} from './concept.js';
 import {assembleCoupe} from './coupes.js';
+import {assembleGT,enamel} from './gt.js';
 import {wrap,paintUV} from './livery.js';
 import {basic,mesh,box,texture,batch,radial} from './geometry.js';
 
@@ -10,11 +11,11 @@ const concept={back:[-2.339,.364,.598],nose:[2.324,.31]};
 
 export function makeCar(car) {
   const group=new T.Group(),body=new T.Group(),parts=new T.Group(),wheels=[],stops=[];
-  const paint=new T.MeshPhysicalMaterial({color:0xffffff,map:wrap(car),roughness:.205,metalness:.43,
-    clearcoat:1,clearcoatRoughness:.083,envMapIntensity:1.34,side:T.DoubleSide});
+  const paint=enamel(wrap(car));
   group.add(body);body.add(parts);
   let spec=concept;
-  if(car.shape===3)assembleConcept(car,group,parts,paint,wheels,stops,halo);
+  if(car.shape>=4)spec=assembleGT(car,group,parts,paint,wheels,stops,halo);
+  else if(car.shape===3)assembleConcept(car,group,parts,paint,wheels,stops,halo);
   else spec=assembleCoupe(car,group,parts,paint,wheels,stops,halo);
   const label=texture(640,144,(c,w,h)=>{
     c.fillStyle='#0a0f18';c.fillRect(0,0,w,h);c.strokeStyle='#9199a2';c.lineWidth=7;c.strokeRect(4,4,w-8,h-8);
@@ -57,6 +58,7 @@ export function makeCar(car) {
   const front=wheels.find(w=>w.front).holder.position;
   const chassis=new T.Vector4(rear.x,Math.abs(rear.z),car.shape,front.x);
   return {group,body,rear,front,chassis,move(p,spin=0) {
+    paint.userData.update(p);
     damage(Boolean(p.dnf));
     group.position.set(p.x,p.y??0,p.z);
     group.rotation.set(0,p.roadYaw??p.yaw,p.slope??0,'YZX');
@@ -66,6 +68,7 @@ export function makeCar(car) {
       holder.rotation.y=front?p.steer:0;
       w.rotation.z=(holder.position.z>0?1:-1)*(p.s+(front?0:spin))/radius;
     }
-    for(const m of stops) m.material.opacity=p.brake?1:.18;
+    for(const m of stops)m.material.opacity=p.brake?1:.18;
+    if(spec.indicator)spec.indicator.color.setRGB(p.brake?7.2:1.82,.018,.002);
   }};
 }

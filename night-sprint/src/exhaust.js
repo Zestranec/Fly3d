@@ -12,6 +12,10 @@ const exhaustVertex=/* glsl */`
     if(shape==0)return vec3(-2.259,.315,side*.455);
     if(shape==1)return vec3(-2.232,.325,side*(slot<2?.065:.166));
     if(shape==2)return vec3(-2.307,.503,side*.096);
+    if(shape==4)return vec3(slot<2?-2.253:-2.22,.572,side*(slot<2?.552:.69));
+    if(shape==5)return vec3(-2.132,.585,side*.10);
+    if(shape==6)return vec3(-2.274,.52,side*.325);
+    if(shape==7)return vec3(-2.319,.675,side*.116);
     return vec3(-2.238,.246,side*.657);
   }
   void main(){
