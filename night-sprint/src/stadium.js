@@ -4,6 +4,7 @@ import {track,LAP,runoff,racingLine,surfaceWater} from './physics.js';
 import {daylight,forest} from './scenery.js';
 import {random} from './random.js';
 import {surfaceMaterial} from './surfaces.js';
+import {puddles} from './puddles.js';
 
 function band(group,mat,from,to,n,start=0,end=LAP) {
   const g=grid(Math.ceil((end-start)/.77),1,(u,v)=>{
@@ -179,9 +180,14 @@ export function road(scene,reflection,ground) {
     }
   }
   const film=new T.DataTexture(data,w,h);
-  film.wrapS=T.RepeatWrapping;film.magFilter=film.minFilter=T.LinearFilter;film.needsUpdate=true;
+  const pools=new T.DataTexture(puddles.field,puddles.width,puddles.height,T.RedFormat);
+  for(const texture of [film,pools]){
+    texture.wrapS=T.RepeatWrapping;texture.magFilter=texture.minFilter=T.LinearFilter;texture.needsUpdate=true;
+  }
+  const poolTime={value:0},evaporation={value:1};
   const screen=new T.Vector2();
-  const mat=surfaceMaterial({...ground,film:{value:film},mirror:{value:reflection.texture},screen:{value:screen}},true);
+  const mat=surfaceMaterial({...ground,film:{value:film},pools:{value:pools},poolTime,evaporation,
+    mirror:{value:reflection.texture},screen:{value:screen}},true);
   const asphalt=mesh(scene,grid(1220,4,(u,v)=>{
     const z=-9.45+v*(18.9+runoff(u*LAP)), p=track(u*LAP,z);
     return [p.x,p.y,p.z,u*LAP,z];
@@ -190,5 +196,5 @@ export function road(scene,reflection,ground) {
   base.rotation.x=-Math.PI/2;
   asphalt.renderOrder=1;
   asphalt.receiveShadow=true;
-  return {screen,asphalt,base};
+  return {screen,asphalt,base,poolTime,evaporation};
 }

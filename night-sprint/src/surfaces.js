@@ -1,6 +1,7 @@
 import {clouds} from './atmosphere.js';
 import * as T from 'three';
 import {LAP} from './circuit.js';
+import {puddles} from './puddles.js';
 
 // The page preloads local JPEGs. The standalone build inlines the same files
 // as data URLs in those links, so there is no runtime dependency on a CDN.
@@ -125,8 +126,20 @@ const projection=`
 `;
 
 const roadUniforms=`
-  uniform sampler2D asphaltColor,asphaltNormal,film,mirror;
+  uniform sampler2D asphaltColor,asphaltNormal,film,mirror,pools;
+  uniform float poolTime,evaporation;
   uniform vec2 screen;
+  // Expanding capillary waves from individual drops. Positions stay in
+  // world space, even with a camera cut or slow-motion replay.
+  vec2 rings(vec2 p){
+    vec2 grid=p*2.35;
+    vec3 hash=tileSeed(floor(grid));
+    float age=fract(poolTime*(1.6+hash.z)+hash.x);
+    vec2 d=fract(grid)-.5-(hash.xy-.5)*.24;
+    float r=length(d),wave=r-age*.34;
+    float crest=sin(wave*77.)*(1.-smoothstep(.0,.105,abs(wave)));
+    return d/max(.025,r)*crest*(1.-age)*smoothstep(0.,.09,age);
+  }
 `;
 
 // Only paint, rubber, kerbs and the simulation's water profile follow the
@@ -138,7 +151,7 @@ const pavement=`
   float water=wet<.1?0.:(wet>.9?waterProfile.g:waterProfile.r);
   float line=waterProfile.b*6.375;
   float distanceToEye=distance(cameraPosition,groundPosition);
-  float gloss=0.;
+  float gloss=0.,pool=0.;
   float aa=clamp(.5*fwidth(z),.003,.16);
   float stripeAA=clamp(.17*fwidth(x),.002,.25);
   float joint=aa+.034;
@@ -152,7 +165,7 @@ const pavement=`
     float grain=clamp((road.color.g-.22)*4.3,-.55,.65);
     vec3 color=max(vec3(.025),road.color*vec3(.49,.57,.63)+grain*.060);
     water=clamp(water*(.97-.4*grain),0.,1.);
-    color*=1.-.56*water;
+    color*=1.-.43*water;
     if(wet>.2 && wet<.9) color*=1.22-.49*smoothstep(.15,.55,water);
     if(edge>6.87-aa && z<9.){
       float stripe=.25-abs(fract(x*.34-.25)-.5);
@@ -183,9 +196,18 @@ const pavement=`
     }
     color=mix(color,vec3(.74,.76,.76)*(.85+.42*grain),mark*.88);
     if(min(x,lap-x)<.66)color=vec3(mod(floor(x/.33)+floor(z/.33),2.)*.75+.026);
+    if(wet>0. && edge<7.){
+      float depth=texture2D(pools,vec2(x/lap,z/${puddles.span.toFixed(1)}+.5)).r-evaporation;
+      // Aggregate sticks through the shallow rim. The centre has its own
+      // water normal and the exposed wet tarmac still shows its roughness.
+      float shoreline=depth*(1.-.7*grain)-.06*grain;
+      pool=smoothstep(.04,.24,shoreline);
+      float grazing=1.-clamp(dot(up,normalize(cameraPosition-groundPosition)),0.,1.);
+      gloss=pool*(.38+.39*grazing*grazing)*(1.-smoothstep(30.,67.,distanceToEye));
+      color*=1.-.38*smoothstep(-.01,.22,depth);
+    }
     road.color=color;
-    road.slope*=mix(2.85,1.3,water);
-    gloss=.39*water*(.97-grain*.33)*(1.-smoothstep(27.,64.,distanceToEye));
+    road.slope*=mix(2.85,2.1,water)*(1.-.92*pool);
     if(verge){
       // Only the narrow grass/kerb transition needs both materials.
       float fringe=clamp((surface.color.g-.15)*.16,-.03,.03);
@@ -199,12 +221,16 @@ const pavement=`
 
 const reflection=`
   if(gloss>0.){
-    vec2 ripple=(mat3(viewMatrix)*surface.slope).xy;
-    vec2 at=gl_FragCoord.xy/screen+ripple*vec2(.057,.185);
-    vec2 blur=vec2(.0008,.004)*(1.3-water*.5);
+    vec3 wave=surface.slope;
+    if(wet>.9 && distanceToEye<23.){
+      wave.xz+=.058*rings(groundPosition.xz)*(1.-smoothstep(9.,23.,distanceToEye));
+    }
+    vec2 ripple=(mat3(viewMatrix)*wave).xy;
+    vec2 at=gl_FragCoord.xy/screen+ripple*vec2(.056,.16);
+    vec2 blur=vec2(.0009,.0038)*(1.4-.75*pool);
     vec3 reflected=.5*texture2D(mirror,at).rgb+
                    .25*(texture2D(mirror,at-blur).rgb+texture2D(mirror,at+blur).rgb);
-    outgoingLight+=reflected*gloss;
+    outgoingLight=mix(outgoingLight,reflected,gloss);
   }
 `;
 

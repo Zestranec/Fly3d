@@ -55,7 +55,7 @@ function mistMap(){
 export function atmosphere(){
   return {
     sunDirection:{value:toSun},cloudField:{value:cloudMap()},waterSurface:{value:mistMap()},
-    wet:{value:0},mirrorLevel:{value:0},mirrored:{value:false}
+    wet:{value:0},mirrorPlane:{value:new T.Vector4(0,0,0,0)}
   };
 }
 
@@ -82,11 +82,12 @@ export const clouds=/* glsl */`
 
 export const skyFragment=clouds+/* glsl */`
   varying vec3 dir;
-  uniform float wet,mirrorLevel;
-  uniform bool mirrored;
+  uniform float wet;
+  uniform vec4 mirrorPlane;
   void main(){
     vec3 n=normalize(dir),eye=cameraPosition;
-    if(mirrored){n.y=-n.y;eye.y=2.*mirrorLevel-eye.y;}
+    n=reflect(n,mirrorPlane.xyz);
+    eye-=2.*mirrorPlane.xyz*dot(vec4(eye,1.),mirrorPlane);
     float h=max(.0,n.y),facing=dot(n,sunDirection);
     float sun=max(0.,facing);
     float golden=pow(sun,6.);
