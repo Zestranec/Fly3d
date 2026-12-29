@@ -63,13 +63,12 @@ function paddock(group,next){
   }
 }
 
-export function stadium(scene,world,ground) {
+export function stadium(scene,world,ground,plants) {
   const next=random(89241);
   const direction=new T.Vector3(6,7.2,-5).normalize();
   const sky=daylight(scene,direction);
   scene.fog=new T.FogExp2(0xc3d3de,.0046);
-  // Exclude the solid ground under the track from the mirrored pass.
-  forest(world,next,surfaceMaterial(ground)).layers.set(1);
+  const vegetation=forest(world,plants,surfaceMaterial(ground),ground.wet);
   const buildings=new T.Group();world.add(buildings);
   paddock(buildings,next);
   const pole=basic(0x41494b),rim=basic(0xd1d6d5),dark=basic(0x515960),red=basic(0xe63c26);
@@ -146,7 +145,7 @@ export function stadium(scene,world,ground) {
   const right=new T.Vector3().crossVectors(sun.up,direction).normalize();
   const up=new T.Vector3().crossVectors(direction,right);
   const texel=2*extent/size;
-  return (camera,wet,p)=>{
+  return (camera,wet,p,dt)=>{
     const target=sun.target.position;
     target.set(p.x,p.y,p.z);
     const yaw=p.roadYaw;
@@ -158,6 +157,7 @@ export function stadium(scene,world,ground) {
     }
     sun.position.copy(target).addScaledVector(direction,68);
     camera.layers.enable(1);
+    vegetation(camera,target,dt);
     sky.position.copy(camera.position);sky.material.uniforms.wet.value=wet;
     scene.environmentIntensity=1.08-wet*.31;
     scene.fog.density=.0052+.004*wet;
