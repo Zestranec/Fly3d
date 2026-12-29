@@ -5,12 +5,12 @@ import {random} from './random.js';
 
 // Daylight sky, billowing clouds at two scales and successive, hazy ridges.
 // Sampled on a direction vector so it also lines up in the road reflections.
-export function daylight(scene) {
+export function daylight(scene,sunDirection) {
   const sky=new T.Mesh(new T.SphereGeometry(620,48,36),new T.ShaderMaterial({
-    side:T.BackSide,depthWrite:false,uniforms:{wet:{value:0}},
+    side:T.BackSide,depthWrite:false,uniforms:{wet:{value:0},sunDirection:{value:sunDirection}},
     vertexShader:`varying vec3 dir;
       void main(){dir=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
-    fragmentShader:`varying vec3 dir;uniform float wet;
+    fragmentShader:`varying vec3 dir;uniform float wet;uniform vec3 sunDirection;
       float hash(vec2 p) {
         vec3 p3=fract(vec3(p.xyx)*.1031);
         p3+=dot(p3,p3.yzx+33.33);
@@ -25,12 +25,12 @@ export function daylight(scene) {
       }
       void main(){
         vec3 n=normalize(dir);float h=max(.0,n.y);
-        float sun=max(0.,dot(n,normalize(vec3(6.,8.,-5.))));
+        float sun=max(0.,dot(n,sunDirection));
         vec3 blue=mix(vec3(.74,.87,1.),vec3(.039,.25,.58),smoothstep(.0,.68,h));
         vec2 at=n.xz/(h+.09)*1.98;
         float c=cloud(at);
         vec3 sky=mix(blue,mix(vec3(.51,.62,.74),vec3(1.,.992,.95),smoothstep(.48,.68,c)),smoothstep(.46,.606,c));
-        sky+=vec3(1.,.87,.6)*(pow(sun,15.)*.35+pow(sun,280.)*1.6);
+        sky+=vec3(1.,.87,.6)*(pow(sun,15.)*.35+pow(sun,280.)*1.5+smoothstep(.99989,.99996,sun)*2.);
         sky=mix(sky,vec3(.36,.44,.55)*(.65+c*.73),wet);
         vec2 axis=n.xz*4.;
         for(int i=0;i<3;i++){
@@ -45,6 +45,7 @@ export function daylight(scene) {
         #include <colorspace_fragment>
       }`
   }));
+  sky.renderOrder=4;
   scene.add(sky);
   // A low-cost studio of sky, forest, verge and asphalt for the clear coat.
   const env=texture(2048,1024,(ctx,w,h)=>{
@@ -104,7 +105,7 @@ function treeMap(seed,broad) {
 
 // Interleaved crossed planes for deep forest. Each clump has a different
 // silhouette, tint and orientation. Keep the gravel trap and pit lane clear.
-export function forest(world,next) {
+export function forest(world,next,grass) {
   const lanes=Array.from({length:Math.ceil(LAP/2)},(_,i)=>track(i*2));
   function terrain(x,z){
     let dist=Infinity,y=0,clearance=0;
@@ -136,30 +137,27 @@ export function forest(world,next) {
         trees.setMatrixAt(n,obj.matrix);trees.setColorAt(n++,new T.Color(k,k,k*(.8+next()*.35)));
       }
     }
-    trees.count=n;world.add(trees);
+    trees.count=n;trees.castShadow=true;world.add(trees);
   }
-  const grass=texture(256,256,(c,w,h)=>{
-    c.fillStyle='#576e32';c.fillRect(0,0,w,h);
-    for(let i=0;i<26000;i++){
-      c.fillStyle=['#d0ba6455','#0f2c1f88','#768531','#262f1c66'][i%4];
-      c.fillRect(next()*w,next()*h,1+next()*2,1+next()*5);
-    }
-  });
-  grass.wrapS=grass.wrapT=T.RepeatWrapping;
   const hills=grid(150,150,(u,v)=>{
     const x=(u-.5)*500,z=(v-.5)*500;
-    return [x,terrain(x,z),z,x/7,z/7];
+    return [x,terrain(x,z),z];
   });
-  const floor=mesh(world,hills,basic(0x9ca493,{map:grass}));
+  // Draw banks and hills after cars and asphalt to skip hidden projections.
+  const floor=mesh(world,hills,grass);
+  floor.renderOrder=3;
+  floor.receiveShadow=true;
   for(const sign of [-1,1]) {
     const g=grid(900,9,(u,v)=>{
       const s=u*LAP;
       const width=sign*(8.4+v*22+(sign>0?runoff(s):0));
       const p=track(s,width);
       const bank=(s<29||s>LAP-62)?.21:.8+2.34*Math.sin(s*.042)**2;
-      return [p.x,p.y-.29+Math.min(1,v*1.57)*bank-.25*Math.cos(s*.84)*v-7*v**5,p.z,s/6,v*4];
+      return [p.x,p.y-.29+Math.min(1,v*1.57)*bank-.25*Math.cos(s*.84)*v-7*v**5,p.z];
     });
-    mesh(world,g,basic(0xf0f0d7,{map:grass}));
+    const verge=mesh(world,g,grass);
+    verge.renderOrder=2;
+    verge.receiveShadow=true;
   }
   return floor;
 }

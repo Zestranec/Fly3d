@@ -11,16 +11,17 @@ import {Director} from './camera.js';
 import {TRACKS} from './model.js';
 import {colors,gridCars} from './garage.js';
 
-export function stage(canvas) {
+export function stage(canvas,surfaces) {
   const renderer=new T.WebGLRenderer({canvas,antialias:true,powerPreference:'high-performance',alpha:false});
   const scene=new T.Scene(),world=new T.Group();
   scene.add(world);
   const bay=studio(renderer);
   const director=new Director(), camera=director.camera;
   renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFSoftShadowMap;
-  const light=stadium(scene,world),flag=finishPost(world);
+  const ground={...surfaces,wet:{value:0}};
+  const light=stadium(scene,world,ground),flag=finishPost(world);
   const reflection=new T.WebGLRenderTarget(1,1);
-  const {mat,asphalt,base,shadows}=road(scene,reflection);
+  const {screen,asphalt,base}=road(scene,reflection,ground);
   const fx=effects(scene),cache=[],expose=shutter(renderer);
   const low=matchMedia('(pointer:coarse)').matches;
   let motion,person,personKey,cars=[], lastSize='',quality=low?1.12:1.5;
@@ -32,7 +33,7 @@ export function stage(canvas) {
     renderer.setPixelRatio(scale);
     renderer.setSize(innerWidth,innerHeight,false);
     reflection.setSize(Math.ceil(innerWidth*.51),Math.ceil(innerHeight*.51));
-    renderer.getDrawingBufferSize(mat.uniforms.screen.value);
+    renderer.getDrawingBufferSize(screen);
   }
   function remove(group){
     group.removeFromParent();
@@ -57,12 +58,11 @@ export function stage(canvas) {
   function render(weather,t=0,order,plan,close) {
     fit();
     const wet=TRACKS[weather].wet;
-    mat.uniforms.wet.value=wet;
+    ground.wet.value=wet;
     const p=order?.find(p=>p.i===director.anchor)??order?.[0];
     light(camera,wet,p);flag(t,plan);
-    shadows.material.opacity=.58-.42*wet;
     if(wet>0) {
-      shadows.visible=base.visible=asphalt.visible=false;
+      base.visible=asphalt.visible=false;
       world.scale.y=-1;world.position.y=(p?.y??0)*2;
       fx.update(0,camera,t);
       renderer.shadowMap.autoUpdate=false;
@@ -72,7 +72,7 @@ export function stage(canvas) {
       camera.layers.enable(1);
       renderer.shadowMap.autoUpdate=true;
       world.scale.y=1;world.position.y=0;
-      shadows.visible=base.visible=asphalt.visible=true;
+      base.visible=asphalt.visible=true;
     }
     fx.update(wet,camera,t,order,plan);
     renderer.setRenderTarget(null);

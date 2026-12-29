@@ -3,6 +3,7 @@ import {basic,mesh,box,beam,grid,batch,texture} from './geometry.js';
 import {track,LAP,runoff,racingLine,surfaceWater} from './physics.js';
 import {daylight,forest} from './scenery.js';
 import {random} from './random.js';
+import {surfaceMaterial} from './surfaces.js';
 
 function band(group,mat,from,to,n,start=0,end=LAP) {
   const g=grid(Math.ceil((end-start)/.77),1,(u,v)=>{
@@ -62,12 +63,13 @@ function paddock(group,next){
   }
 }
 
-export function stadium(scene,world) {
+export function stadium(scene,world,ground) {
   const next=random(89241);
-  const sky=daylight(scene);
+  const direction=new T.Vector3(6,7.2,-5).normalize();
+  const sky=daylight(scene,direction);
   scene.fog=new T.FogExp2(0xc3d3de,.0046);
   // Exclude the solid ground under the track from the mirrored pass.
-  forest(world,next).layers.set(1);
+  forest(world,next,surfaceMaterial(ground)).layers.set(1);
   const buildings=new T.Group();world.add(buildings);
   paddock(buildings,next);
   const pole=basic(0x41494b),rim=basic(0xd1d6d5),dark=basic(0x515960),red=basic(0xe63c26);
@@ -129,37 +131,41 @@ export function stadium(scene,world) {
     for(const m of [...portal.children]){m.applyMatrix4(portal.matrix);buildings.add(m)}
   }
   batch(buildings);
-  const fill=new T.HemisphereLight(0xd3eaff,0x94897a,1.38);
-  const sun=new T.DirectionalLight(0xffefd9,2.7);
+  for(const object of buildings.children)object.castShadow=!object.material.transparent;
+  const fill=new T.HemisphereLight(0xd0e6ff,0x939072,1.52);
+  const sun=new T.DirectionalLight(0xffefd8,2.9);
   sun.castShadow=true;
   const size=matchMedia('(pointer:coarse)').matches?1024:2048;
+  const extent=34;
   sun.shadow.mapSize.set(size,size);
-  Object.assign(sun.shadow.camera,{left:-22,right:22,top:22,bottom:-22,near:1,far:111});
+  Object.assign(sun.shadow.camera,{left:-extent,right:extent,top:extent,bottom:-extent,near:1,far:142});
   sun.shadow.camera.updateProjectionMatrix();sun.shadow.normalBias=.023;sun.shadow.bias=-.0002;
   scene.add(fill,sun,sun.target);
+  // Anchor the shadow camera to light-space texels. A continuously moving
+  // frustum makes thin fence posts and the tree canopy shimmer at speed.
+  const right=new T.Vector3().crossVectors(sun.up,direction).normalize();
+  const up=new T.Vector3().crossVectors(direction,right);
+  const texel=2*extent/size;
   return (camera,wet,p)=>{
-    const x=p?.x??-24,y=p?.y??0,z=p?.z??67;
+    const target=sun.target.position;
+    target.set(p.x,p.y,p.z);
+    const yaw=p.roadYaw;
+    target.x+=Math.cos(yaw)*8;
+    target.z-=Math.sin(yaw)*8;
+    for(const axis of [right,up]){
+      const c=target.dot(axis);
+      target.addScaledVector(axis,Math.round(c/texel)*texel-c);
+    }
+    sun.position.copy(target).addScaledVector(direction,68);
     camera.layers.enable(1);
     sky.position.copy(camera.position);sky.material.uniforms.wet.value=wet;
     scene.environmentIntensity=1.08-wet*.31;
     scene.fog.density=.0052+.004*wet;
-    sun.position.set(x+30,y+40,z-25);sun.target.position.set(x,y,z);
-    sun.intensity=2.78-wet*2.39;fill.intensity=1.26+wet*.38;
+    sun.intensity=2.93-wet*2.52;fill.intensity=1.55+wet*.91;
   };
 }
 
-export function road(scene,reflection) {
-  const next=random(613);
-  const noise=texture(512,512,(c,w,h)=>{
-    const image=c.createImageData(w,h);
-    for(let i=0;i<image.data.length;i+=4) {
-      const n=next()*255;
-      image.data.set([n,n,n,255],i);
-    }
-    c.putImageData(image,0,0);
-  });
-  noise.colorSpace=T.NoColorSpace;
-  noise.wrapS=noise.wrapT=T.RepeatWrapping;
+export function road(scene,reflection,ground) {
   // The R/G channels store water for the drying/rain presets. B stores
   // distance to the very same racing line that the drivers aim for.
   const w=1024,h=128,data=new Uint8Array(w*h*4);
@@ -174,77 +180,15 @@ export function road(scene,reflection) {
   }
   const film=new T.DataTexture(data,w,h);
   film.wrapS=T.RepeatWrapping;film.magFilter=film.minFilter=T.LinearFilter;film.needsUpdate=true;
-  const mat=new T.ShaderMaterial({side:T.DoubleSide,
-    uniforms:{film:{value:film},grain:{value:noise},mirror:{value:reflection.texture},wet:{value:0},screen:{value:new T.Vector2()}},
-    vertexShader:`varying vec2 coord;varying vec3 p;
-      void main(){coord=uv;p=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
-    fragmentShader:`uniform sampler2D grain,mirror,film;
-      uniform float wet;uniform vec2 screen;
-      varying vec2 coord;varying vec3 p;
-      void main(){
-        float d=distance(cameraPosition,p);
-        float x=coord.x,z=coord.y;
-        vec2 uv=gl_FragCoord.xy/screen;
-        float n=texture2D(grain,coord*.224).r-.5;
-        float n2=texture2D(grain,coord*vec2(.036,.16)).r-.5;
-        float patches=texture2D(grain,coord*vec2(.00067,.0029)).r;
-        vec3 road=texture2D(film,vec2(x/${LAP.toFixed(5)},z*.05+.5)).rgb;
-        float w=wet<.1?0.:(wet>.9?road.g:road.r);
-        w=clamp(w*(.89+.22*patches),0.,1.);
-        float line=road.b*6.375;
-        float ruts=sin(line*4.+n2*.44);
-        vec3 color=vec3(.135,.138,.143)*(1.+n*.89+n2*.38+patches*.23+ruts*.075)*(1.-.61*w);
-        float foliage=texture2D(grain,coord*.00034).r;
-        color*=mix(.67,1.,smoothstep(.15,.43,foliage));
-        color*=.99+.045*sin(x*.48)+.018*cos(x*3.48);
-        float edge=abs(z);
-        color*=1.-.2*smoothstep(6.7,8.,edge);
-        if(edge>6.97 && edge<9.) color=vec3(.184,.241,.077)*(1.+n*1.52+n2*.57+patches*.41);
-        if(edge>6.87 && edge<7.87) {
-          float block=step(.49,fract(x*.34));
-          color=mix(vec3(.64,.032,.016),vec3(.87,.86,.80),block)*(.78+n*.37+n2*.46);
-          color*=.83+.16*cos(x*4.29);
-        }
-        float grid=abs(mod(x-${LAP.toFixed(5)}+7.94,10.)-5.);
-        float lane=abs(mod(z+1.68,3.36)-1.68);
-        float mark=max(1.-smoothstep(.04,.08,abs(abs(z)-6.66)),
-          max((1.-smoothstep(.04,.067,abs(grid-2.85)))*step(lane,1.28),
-            (1.-smoothstep(.04,.067,abs(lane-1.24)))*step(2.07,grid)*step(grid,2.85))*step(abs(z),5.));
-        if(z>9.) {
-          float rumble=step(.49,fract(.23*x-.16*z));
-          color=mix(vec3(.08,.095,.135),vec3(.29,.33,.41),rumble*.83);
-          if(z>11.4) color=vec3(.235,.157,.096)*(1.+n*1.52+n2*.4+patches*.5);
-          w*=.1;
-        }
-        if(x<${LAP.toFixed(5)}-35. && abs(z)<6.33) {
-          mark=0.;
-          float race=1.-smoothstep(.5,2.6,line);
-          color*=1.-race*.15*(1.-w);
-          float seam=abs(mod(z+.89,3.24)-1.62);
-          color*=.87+.13*smoothstep(.001,.036,seam);
-          float rubber=1.-smoothstep(.06,.22,abs(line-.84));
-          color*=1.-.24*rubber;
-        }
-        color=mix(color,vec3(.52,.61,.72)*(.69+.5*n),mark*.73);
-
-        if(min(x,${LAP.toFixed(5)}-x)<.66) color=vec3(mod(floor(x/.33)+floor(z/.33),2.)*.75+.026);
-        vec2 offset=vec2(n*.013,n*.044+n2*.047)*mix(1.,.51,w);
-        vec3 reflected=texture2D(mirror,clamp(uv+offset,vec2(.001),vec2(.999))).rgb;
-        float gloss=(.43*w)*(.74+patches*.33+n*.58)*(1.-smoothstep(27.,64.,d));
-        if(wet>.2 && wet<.9) color*=1.33-.56*smoothstep(.15,.55,w);
-        color+=reflected*gloss;
-        color=mix(color,vec3(.49,.57,.63),smoothstep(38.,194.,d));
-        gl_FragColor=vec4(color,1.);
-        #include <colorspace_fragment>
-      }`
-  });
+  const screen=new T.Vector2();
+  const mat=surfaceMaterial({...ground,film:{value:film},mirror:{value:reflection.texture},screen:{value:screen}},true);
   const asphalt=mesh(scene,grid(1220,4,(u,v)=>{
     const z=-9.45+v*(18.9+runoff(u*LAP)), p=track(u*LAP,z);
     return [p.x,p.y,p.z,u*LAP,z];
   }),mat);
   const base=mesh(scene,new T.PlaneGeometry(1040,1040),basic(0x4c6037),0,-9,0);
   base.rotation.x=-Math.PI/2;
-  const shadows=mesh(scene,asphalt.geometry,new T.ShadowMaterial({opacity:.55,depthWrite:false,side:T.DoubleSide,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-2}));
-  shadows.receiveShadow=true;
-  return {mat,asphalt,base,shadows};
+  asphalt.renderOrder=1;
+  asphalt.receiveShadow=true;
+  return {screen,asphalt,base};
 }
