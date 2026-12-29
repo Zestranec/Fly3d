@@ -2,6 +2,8 @@ import {clouds} from './atmosphere.js';
 import * as T from 'three';
 import {LAP} from './circuit.js';
 import {puddles} from './puddles.js';
+import {columns,refill} from './wake.js';
+import {DRIVE} from './scenario.js';
 
 // The page preloads local JPEGs. The standalone build inlines the same files
 // as data URLs in those links, so there is no runtime dependency on a CDN.
@@ -126,9 +128,62 @@ const projection=`
 `;
 
 const roadUniforms=`
-  uniform sampler2D asphaltColor,asphaltNormal,film,mirror,pools;
+  uniform sampler2D asphaltColor,asphaltNormal,film,mirror,pools,wheelPasses;
   uniform float poolTime,evaporation;
   uniform vec2 screen;
+  // Remaining depth, vertical displacement (m), and breaking crests.
+  // Reconstruct from the race clock instead of accumulating frame deltas.
+  vec3 wakeAt(float lapPos,float lane,float depth,float pixel){
+    vec3 result=vec3(1.,0.,0.);
+    float lap=lapPos+floor(poolTime/${DRIVE.toFixed(1)}-lapPos+.5);
+    if(lap<0. || lap>=1.99 || poolTime<=0.)return result;
+    float column=lap*${columns.toFixed(1)};
+    int ix=int(column);
+    float f=fract(column);
+    vec2 p=groundPosition.xz;
+    float eddy=textureLod(cloudField,p*.32+poolTime*vec2(.09,.07),1.25).r-.5;
+    float small=textureLod(cloudField,p*.95-poolTime*vec2(.13,.01),1.5).r-.5;
+    for(int wheel=0;wheel<12;wheel++){
+      vec4 a=texelFetch(wheelPasses,ivec2(ix,wheel),0);
+      vec4 b=texelFetch(wheelPasses,ivec2(ix+1,wheel),0);
+      if(a.x==0. || b.x==0.)continue;
+      vec4 tyre=mix(a,b,f);
+      float age=poolTime-tyre.x;
+      if(age<=0. || age>=${refill} || tyre.z<=0.)continue;
+      float fill=smoothstep(.04,${refill},age);
+      float radius=(.17+.075*tyre.z)*(1.-.67*fill);
+      float d=abs(lane-tyre.y);
+      if(d>2.65)continue;
+      float shore=d+(.064+.19*fill)*eddy+.049*small;
+      float cleared=tyre.z*(1.-fill)*(1.-smoothstep(.53*radius-pixel,radius+pixel,shore));
+      result.x*=1.-cleared;
+      if(depth<.02 || tyre.w<.012)continue;
+      // The leading crest travels away from the contact patch. Shorter
+      // waves follow in its wake. Opposing wave trains superimpose.
+      float front=.206+age*(2.84-1.03*age);
+      float q=front-d+.102*eddy+.026*small;
+      if(q<-.19)continue;
+      float strength=sqrt(min(1.,tyre.w*1.62))*tyre.z*(1.-fill);
+      // Stop waves from jumping dry ridges into a separate pool.
+      if(d>.32){
+        float mid=(lane+tyre.y)*.5;
+        float level=textureLod(pools,vec2(lapPos,mid/${puddles.span.toFixed(1)}+.5),0.).r;
+        strength*=smoothstep(.015,.14,level-evaporation);
+      }
+      float bank=1.-smoothstep(.0,.11+pixel,abs(shore-radius));
+      float envelope=smoothstep(-.17,.01,q)*(1.-smoothstep(.04,1.08,q));
+      // Short ripples radiate from individual impacts along the long
+      // travelling crest. Break its edge up with advected turbulence.
+      float along=fract(lap*${LAP.toFixed(1)}*.96+tyre.y*.29)-.5;
+      float pulse=front-length(vec2(along,d));
+      float rings=cos(24.*pulse)*smoothstep(-.14,.04,pulse);
+      float waves=(cos(q*(17.+q*5.))+.43*rings)*envelope*(1.-smoothstep(.025,.11,pixel));
+      result.y+=strength*(.019*waves+.018*bank*(1.+small));
+      float froth=max(.0,.54+1.6*small+.7*eddy);
+      result.z+=strength*froth*(.8*bank+.45*max(0.,waves))*(1.-smoothstep(.02,.74,age));
+    }
+    return result;
+  }
   // Expanding capillary waves from individual drops. Positions stay in
   // world space, even with a camera cut or slow-motion replay.
   vec2 rings(vec2 p){
@@ -151,7 +206,7 @@ const pavement=`
   float water=wet<.1?0.:(wet>.9?waterProfile.g:waterProfile.r);
   float line=waterProfile.b*6.375;
   float distanceToEye=distance(cameraPosition,groundPosition);
-  float gloss=0.,pool=0.;
+  float gloss=0.,pool=0.,heightChange=0.,foam=0.;
   float aa=clamp(.5*fwidth(z),.003,.16);
   float stripeAA=clamp(.17*fwidth(x),.002,.25);
   float joint=aa+.034;
@@ -197,11 +252,22 @@ const pavement=`
     color=mix(color,vec3(.74,.76,.76)*(.85+.42*grain),mark*.88);
     if(min(x,lap-x)<.66)color=vec3(mod(floor(x/.33)+floor(z/.33),2.)*.75+.026);
     if(wet>0. && edge<7.){
-      float depth=texture2D(pools,vec2(x/lap,z/${puddles.span.toFixed(1)}+.5)).r-evaporation;
+      float depth=max(0.,texture2D(pools,vec2(x/lap,z/${puddles.span.toFixed(1)}+.5)).r-evaporation);
+      float drained=0.;
+      if(distanceToEye<48.){
+        vec3 wake=wakeAt(x/lap,z,depth,aa);
+        float fade=1.-smoothstep(27.,48.,distanceToEye);
+        float standing=smoothstep(.02,.2,depth)*fade;
+        heightChange=wake.y*standing;
+        foam=wake.z*standing;
+        drained=(1.-wake.x)*fade;
+        depth*=1.-drained;
+        color*=1.-.24*water*drained;
+      }
       // Aggregate sticks through the shallow rim. The centre has its own
       // water normal and the exposed wet tarmac still shows its roughness.
       float shoreline=depth*(1.-.7*grain)-.06*grain;
-      pool=smoothstep(.04,.24,shoreline);
+      pool=smoothstep(.04,.24,shoreline)*(1.-.76*drained);
       float grazing=1.-clamp(dot(up,normalize(cameraPosition-groundPosition)),0.,1.);
       gloss=pool*(.38+.39*grazing*grazing)*(1.-smoothstep(30.,67.,distanceToEye));
       color*=1.-.38*smoothstep(-.01,.22,depth);
@@ -220,8 +286,14 @@ const pavement=`
 `;
 
 const reflection=`
+  // Differentiate the height in world space so the reflected scene bends
+  // with the crests regardless of track orientation or viewing angle.
+  vec3 tx=cross(gy,up),ty=cross(up,gx);
+  float area=dot(gx,tx);
+  vec3 swell=-(tx*dFdx(heightChange)+ty*dFdy(heightChange))*sign(area)/max(abs(area),1e-8);
   if(gloss>0.){
-    vec3 wave=surface.slope;
+    swell=clamp(swell,vec3(-.36),vec3(.36));
+    vec3 wave=surface.slope+swell;
     if(wet>.9 && distanceToEye<23.){
       wave.xz+=.058*rings(groundPosition.xz)*(1.-smoothstep(9.,23.,distanceToEye));
     }
@@ -230,7 +302,10 @@ const reflection=`
     vec2 blur=vec2(.0009,.0038)*(1.4-.75*pool);
     vec3 reflected=.5*texture2D(mirror,at).rgb+
                    .25*(texture2D(mirror,at-blur).rgb+texture2D(mirror,at+blur).rgb);
+    float facing=dot(swell,normalize(cameraPosition-groundPosition));
+    reflected*=clamp(1.-2.4*facing+heightChange*16.,.42,1.75);
     outgoingLight=mix(outgoingLight,reflected,gloss);
+    outgoingLight+=vec3(.55,.73,.85)*min(1.,foam)*pool*.35;
   }
 `;
 

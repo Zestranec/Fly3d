@@ -2,6 +2,7 @@ import {pose,clamp,surfaceWater} from './physics.js';
 import {TOTAL,LIGHTS} from './scenario.js';
 import {TRACKS} from './model.js';
 import {puddleDepth} from './puddles.js';
+import {wheelWakes} from './wake.js';
 
 export const historyRows=5;
 
@@ -16,10 +17,18 @@ export function tyres(plan,vehicles){
   // Five RGBA rows per driver. Reuse the wheel history pass for the GPU
   // emitters. This table is immutable for the entire race, including seeks.
   const stride=4*(count+1),path=new Float32Array(stride*historyRows*plan.cars.length);
+  const wakes=wet?wheelWakes(plan.cars.length*4):null;
+  const contacts=[];
+  function contact(wheel,k,s,z,i,speed){
+    if(!wakes)return;
+    wakes.record(wheel,s,z,i/hz,speed);
+    path[k]=puddleDepth(s,z,wet);
+    if(path[k])contacts.push({wheel,k,s,z,t:i/hz});
+  }
   const cars=plan.cars.map(car=>{
     const rear=vehicles?.[car.i].rear??{x:-1.42,z:.84};
     const front=vehicles?.[car.i].front??{x:1.42,z:.84};
-    const distance=[0],sides=[[],[]];
+    const distance=[0];
     const trace=wet===1?new Float32Array(3*(count+1)):null;
     const start=car.i*historyRows*stride;
     let last=0,gravel=1e4;
@@ -45,20 +54,23 @@ export function tyres(plan,vehicles){
         path[k+3*stride+j]=water*(1-clamp((Math.abs(p.lane+offset)-8)/2));
         // Separate contacts keep a glancing strike on one side of the car.
         const f=(j?1:-1)*Math.abs(front.z);
-        path[k+4*stride+j]=puddleDepth(p.s-2.33+front.x*u+f*v,p.lane-front.x*v+f*u,wet);
-        path[k+4*stride+2+j]=puddleDepth(p.s-2.33+along,p.lane+offset,wet);
-        const speed=clamp((p.speed+delta/p.scale-1)/36);
-        sides[j].push({x:p.x+rear.x*cos+d*sin,y:p.y+along*p.slope,z:p.z-rear.x*sin+d*cos,
-          cos,sin,water,speed,skid:p.skid});
+        contact(car.i*4+j,k+4*stride+j,p.s-2.33+front.x*u+f*v,p.lane-front.x*v+f*u,i,p.speed);
+        contact(car.i*4+2+j,k+4*stride+2+j,p.s-2.33+along,p.lane+offset,i,p.speed);
       }
     }
     for(let i=0;i<=count;i++){
       const k=start+i*4,a=i?k-4:k,b=i<count?k+4:k;
       for(let j=0;j<3;j++)path[k+2*stride+j]=(path[b+j]-path[a+j])*hz*4/(b-a);
     }
-    return {distance,sides,gravel,trace};
+    return {distance,gravel,trace};
   });
-  return {cars,hz,count,path,spin(id,t){
+  // All cars must be recorded before sampling the water left for the
+  // next axle or the next car. The spray shader consumes these depths.
+  if(wakes){
+    wakes.finish(wet);
+    for(const {wheel,k,s,z,t} of contacts)path[k]*=wakes.available(wheel,s,z,t);
+  }
+  return {cars,hz,count,path,wakes,spin(id,t){
     const s=cars[id].distance,k=clamp(t*hz,0,count),i=Math.min(count-1,Math.floor(k));
     return s[i]+(s[i+1]-s[i])*(k-i);
   }};

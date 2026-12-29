@@ -4,6 +4,7 @@ import {scenario,DRIVE} from '../src/scenario.js';
 import {pose,LAP} from '../src/physics.js';
 import {TRACKS} from '../src/model.js';
 import {tyres,historyRows} from '../src/tyres.js';
+import {wheelWakes,remaining,refill} from '../src/wake.js';
 
 const {field,width,height,span}=puddles;
 for(let i=0;i<width;i+=31)for(let j=0;j<height;j+=7){
@@ -32,9 +33,10 @@ const car={front:{x:1.55,z:-.79},rear:{x:-1.38,z:.87}};
 for(const weather of ['dry','drying','rain']){
   const config={weather,seed:54,pilot:2,goal:'winner'};
   const plan=scenario(config),wet=TRACKS[weather].wet;
-  const {path,count,hz}=tyres(plan,plan.cars.map(()=>car)),stride=4*(count+1);
+  const {path,count,hz,wakes}=tyres(plan,plan.cars.map(()=>car)),stride=4*(count+1);
+  assert.equal(Boolean(wakes),wet>0);
   const replay=scenario(config);
-  let strikes=0,peak=0;
+  let strikes=0,peak=0,reduced=0;
   for(const c of plan.cars){
     for(let i=DRIVE*hz;i>=0;i--){
       const p=pose(plan,c,i/hz),yaw=p.yaw-p.roadYaw;
@@ -42,8 +44,11 @@ for(const weather of ['dry','drying','rain']){
       const a=Math.cos(yaw),b=Math.sin(yaw);
       for(const [axle,{x,z}] of [car.front,car.rear].entries())for(const j of [0,1]){
         const side=j?Math.abs(z):-Math.abs(z);
-        const expected=puddleDepth(p.s-2.33+x*a+side*b,p.lane-x*b+side*a,wet);
-        assert.ok(Math.abs(path[k+2*axle+j]-expected)<1e-6);
+        const s=p.s-2.33+x*a+side*b,lane=p.lane-x*b+side*a;
+        const depth=puddleDepth(s,lane,wet),wheel=2*axle+j;
+        const expected=depth*(wakes?.available(c.i*4+wheel,s,lane,i/hz)??1);
+        assert.ok(Math.abs(path[k+wheel]-expected)<1e-6);
+        if(depth>.2 && path[k+wheel]<depth*.5)reduced++;
       }
       if(Math.abs(path[k]-path[k+1])>.18)strikes++;
       if(!i || p.finish || !wet)assert.equal(p.tug,0);
@@ -52,8 +57,47 @@ for(const weather of ['dry','drying','rain']){
     }
   }
   assert.ok(wet ? strikes>0 : strikes===0);
+  assert.ok(wet ? reduced>0 : reduced===0);
+  if(wakes){
+    const again=tyres(replay,replay.cars.map(()=>car));
+    assert.deepEqual(wakes.data,again.wakes.data);
+    assert.deepEqual(path,again.path);
+  }
   assert.ok(wet===1 ? peak>.25 && peak<.85 : wet ? peak>0 && peak<.22 : peak===0);
-  console.log(weather,{strikes,peak});
+  console.log(weather,{strikes,peak,reduced});
+}
+
+// Two independent channels cut through the first pool. The second car
+// arrives in the left groove, after the first front and rear axles.
+function pass(order){
+  const wakes=wheelWakes(12);
+  for(const wheel of order){
+    const z=wheel%2?-2.65:-4.25;
+    const t=1+(wheel>=4?.53:wheel>=2?.08:0);
+    wakes.record(wheel,6,z,t-.1,30);
+    wakes.record(wheel,12,z,t+.1,30);
+  }
+  wakes.finish(1);
+  return wakes;
+}
+const wakes=pass([0,1,2,3,4]);
+assert.deepEqual(wakes.data,pass([4,3,2,1,0]).data);
+const sampleIndex=Math.round(9*wakes.width/(2*LAP));
+const energy=wheel=>wakes.data[(wheel*wakes.width+sampleIndex)*4+3];
+assert.ok(energy(0)>.4 && energy(2)<energy(0)*.05);
+assert.ok(energy(4)>energy(2) && energy(4)<energy(0)*.25);
+const volume=(t,z=-4.25)=>wakes.available(11,9,z,t);
+assert.equal(volume(.99),1);
+for(const z of [-2.65,-4.25])assert.ok(volume(1.1,z)<.005);
+assert.equal(volume(1.1,-3.45),1);
+assert.ok(volume(1.5)>.02 && volume(1.5)<.2);
+assert.ok(volume(1.54)<volume(1.5));
+assert.ok(volume(1.54,-2.65)>volume(1.54));
+assert.equal(volume(1.54+refill),1);
+assert.equal(wakes.available(11,LAP+9,-4.25,1.1),1);
+for(let age=0;age<refill;age+=.01){
+  assert.ok(remaining(0,age,.97)<=remaining(0,age+.01,.97));
+  assert.ok(remaining(0,age,.97)<=remaining(.15,age,.97));
 }
 
 // A synthetic strip under just the right or left wheels should produce

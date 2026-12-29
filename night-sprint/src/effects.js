@@ -37,37 +37,15 @@ export function effects(scene) {
   streaks.setAttribute('position',ends);
   const debris=new T.LineSegments(streaks,new T.LineBasicMaterial({color:0xffbc41,transparent:true,blending:T.AdditiveBlending}));
   debris.frustumCulled=false;scene.add(debris);
-  // A pair of narrow, transient tracks where tread has cleared the water.
-  const trail=new T.ShaderMaterial({
-    transparent:true,depthWrite:false,side:T.DoubleSide,uniforms:{time:{value:0}},
-    vertexShader:`varying vec2 mark;
-      void main(){mark=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
-    fragmentShader:`varying vec2 mark;uniform float time;
-      void main(){
-        float age=time-mark.x;
-        if(age<0.||age>1.55)discard;
-        gl_FragColor=vec4(.023,.026,.031,mark.y*(1.-smoothstep(.0,1.55,age)));
-        #include <colorspace_fragment>
-      }`
-  });
-  let n,history;
+  let n;
   function puff(x,y,z,d,r,g,b,a) {
     pos.setXYZ(n,x,y,z);rgba.setXYZW(n,r,g,b,a);size.setX(n,d);n++;
   }
   return {
-    prepare(plan,motion) {
-      history=motion;
+    prepare(plan) {
       rubber.opacity=plan.config.weather==='rain'?.29:.55;
       for(const m of [...skidGroup.children]){m.geometry.dispose();skidGroup.remove(m)}
       for(const c of plan.cars) {
-        if(plan.config.weather!=='dry')for(const path of motion.cars[c.i].sides){
-          const strip=grid(motion.count,1,(u,v,i)=>{
-            const q=path[i],d=(v-.5)*(.265+.065*q.skid);
-            return [q.x+d*q.sin,q.y+.021,q.z+d*q.cos,i/motion.hz,
-              q.water*q.speed*(.35+.14*q.skid)];
-          });
-          mesh(skidGroup,strip,trail);
-        }
         const start=c.impact && c.slot===1?c.impact:c.crash??(c.error?9.8:null);
         if(start===null)continue;
         const duration=c.impact && c.slot===1?2.5:c.crash?2.16:1.28;
@@ -84,13 +62,7 @@ export function effects(scene) {
     update(t,order,plan) {
       const live=Boolean(order);
       skidGroup.visible=live;
-      trail.uniforms.time.value=t;
       if(live)for(const m of skidGroup.children){
-        if(m.material===trail){
-          const a=Math.max(0,Math.floor((t-1.55)*history.hz));
-          m.geometry.setDrawRange(a*6,Math.max(0,Math.ceil(t*history.hz)-a)*6);
-          continue;
-        }
         const {start,duration}=m.userData;
         m.geometry.setDrawRange(0,6*Math.floor(72*clamp((t-start)/duration)));
       }

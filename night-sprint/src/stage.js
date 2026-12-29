@@ -25,7 +25,7 @@ export function stage(canvas,surfaces,plants) {
   const bay=studio(renderer,hdr);
   const director=new Director(), camera=director.camera;
   renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFSoftShadowMap;
-  const air=atmosphere(),ground={...surfaces,...air};
+  const air=atmosphere(),ground={...surfaces,...air,wheelPasses:{value:null}};
   const light=stadium(scene,world,ground,plants),flag=finishPost(world);
   if(!hdr){
     scene.environment=null;
@@ -135,8 +135,16 @@ export function stage(canvas,surfaces,plants) {
       cars=spec.map((c,i)=>model((i+3-plan.config.pilot)%3,c));
       cars.forEach(car=>{world.add(car.group);car.group.visible=true});
       motion=tyres(plan,cars);
+      const wakes=motion.wakes;
+      ground.wheelPasses.value?.dispose();
+      ground.wheelPasses.value=null;
+      if(wakes){
+        const map=new T.DataTexture(wakes.data,wakes.width,wakes.rows,T.RGBAFormat,T.FloatType);
+        map.needsUpdate=true;
+        ground.wheelPasses.value=map;
+      }
       glass.prepare(motion,plan.config,innerWidth/innerHeight);
-      fx.prepare(plan,motion);
+      fx.prepare(plan);
       plumes.prepare(motion,cars,plan);
     },
     race(plan,order,t,dt,cut,close=false) {

@@ -2,6 +2,7 @@ import {TRACKS} from './model.js';
 import {DRIVE} from './scenario.js';
 import {track,LAP} from './circuit.js';
 import {puddleDepth} from './puddles.js';
+import {wheelWakes} from './wake.js';
 export {track,LAP};
 
 const PI=Math.PI, TAU=2*PI;
@@ -210,24 +211,48 @@ function path(plan,c,t,wet,road) {
 // Reference contact points belong to the simulation, independent of which
 // cosmetic body is fitted. Sample the intended path before the correction.
 const strikes=new WeakMap();
-function waterPull(plan,c,t,wet,road){
-  if(!wet || t<.5)return 0;
-  let hits=strikes.get(c);
-  if(!hits){hits=[];strikes.set(c,hits)}
-  const u=t*24,end=Math.floor(u);
-  let pull=0;
-  for(let i=Math.max(0,end-11);i<=end;i++){
-    if(hits[i]===undefined){
-      const time=i/24,p=path(plan,c,time,wet,road);
-      const s=run(c,time,wet,road)-2.33+p.overrun;
-      const side=d=>.63*puddleDepth(s+1.42,p.lane+d-1.42*p.drift,wet)
-        +.37*puddleDepth(s-1.42,p.lane+d+1.42*p.drift,wet);
-      const left=side(-.84),right=side(.84);
+function waterLoads(plan,wet,road){
+  const passes=wheelWakes(4*plan.cars.length,1);
+  const impulses=plan.cars.map(()=>new Float64Array(24*DRIVE+1));
+  const previous=plan.cars.map(()=>0);
+  // Keep the 24 Hz reference paths independent of cosmetic wheelbases.
+  // All cars advance together so seeking straight to a replay gives the
+  // same partially filled grooves as running from the starting grid.
+  for(let i=0;i<=24*DRIVE;i++){
+    const time=i/24;
+    for(const c of plan.cars){
+      if(c.crash!==null && time>=c.crash)continue;
+      const p=path(plan,c,time,wet,road),at=run(c,time,wet,road)+p.overrun;
+      const speed=(at-previous[c.i])*24/rate[plan.config.weather];
+      previous[c.i]=at;
+      let left=0,right=0;
+      for(let j=0;j<4;j++){
+        const axle=j<2?1.42:-1.42,wheel=c.i*4+j;
+        const s=at-2.33+axle,z=p.lane+(j%2?.84:-.84)-axle*p.drift;
+        passes.record(wheel,s,z,time,speed);
+        const depth=puddleDepth(s,z,wet);
+        if(!depth)continue;
+        const load=depth*passes.available(wheel,s,z,time)*(j<2?.83:.17);
+        if(j%2)right+=load;else left+=load;
+      }
+      if(!left && !right)continue;
+      const s=at-2.33;
       // When both sides ride on water the car can run wide in a bend.
       const wash=Math.min(left,right)*clamp(23*track(s).curve,-1,1);
-      hits[i]=p.clearance*(right-left+.52*wash)*(1-ease(5,6.1,Math.abs(p.lane)))
+      impulses[c.i][i]=p.clearance*(right-left+.52*wash)*(1-ease(5,6.1,Math.abs(p.lane)))
         *(1-ease(LAP-24,LAP-10,s));
     }
+  }
+  return impulses;
+}
+
+function waterPull(plan,c,t,wet,road){
+  if(!wet || t<.5)return 0;
+  if(!strikes.has(plan))strikes.set(plan,waterLoads(plan,wet,road));
+  const hits=strikes.get(plan)[c.i];
+  const u=t*24,end=Math.floor(u);
+  let pull=0;
+  for(let i=Math.max(0,end-11);i<=end && i<hits.length;i++){
     // Causal half-second pulse. Zero slope at entry and on recovery,
     // independent of playback FPS, even after jumping back in a replay.
     const age=(u-i)/12;

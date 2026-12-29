@@ -67,7 +67,9 @@ const comparison=['dry','drying','rain'].map(weather=>{
     assert.ok(Math.abs(path[k+stride+1]-Math.sin(p.yaw))<1e-6);
     for(const j of [0,1]){
       const water=path[k+3*stride+j];
-      assert.equal(water,Math.fround(history.cars[p.i].sides[j][n].water));
+      const theta=p.yaw-p.roadYaw,u=Math.cos(theta),v=Math.sin(theta),d=j?.84:-.84;
+      const expected=surfaceWater(p.s-2.33-1.42*u+d*v,p.lane+1.42*v+d*u,TRACKS[weather].wet);
+      assert.equal(water,Math.fround(expected));
       assert.equal(water>0,weather!=='dry');
     }
   }
