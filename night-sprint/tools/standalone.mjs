@@ -11,6 +11,7 @@ const bundle=execFileSync(process.env.ESBUILD||'esbuild',[
 const css=read('style.css').replace(/url\((fonts\/[^)]+)\)/g,(_,name)=>'url('+data(name,'font/woff2')+')');
 const notices=['../vendor/THREE_LICENSE','fonts/exo-2-OFL.txt','fonts/golos-text-OFL.txt'].map(read).join('\n');
 const html=read('index.html').replaceAll('favicon.svg',data('favicon.svg','image/svg+xml'))
+  .replace(/href="(textures\/[\w-]+\.jpg)"/g,(_,name)=>'href="'+data(name,'image/jpeg')+'"')
   .replace('<link rel="stylesheet" href="style.css">',()=>'<style>'+css+'</style>')
   .replace(/<script type="importmap">.*?<\/script>/,'')
   .replace('<script type="module" src="src/main.js"></script>',()=>'<script>'+bundle.replaceAll('</script','<\\/script')+'</script>')

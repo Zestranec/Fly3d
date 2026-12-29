@@ -4,7 +4,7 @@ import {fileURLToPath} from 'node:url';
 const root=fileURLToPath(new URL('../../',import.meta.url));
 const dest=resolve(process.argv[2]||'night-sprint/dist/pages');
 if(dest===resolve(root)) throw new Error('Use a separate output directory');
-for(const f of ['night-sprint/index.html','night-sprint/src','night-sprint/favicon.svg','night-sprint/style.css','night-sprint/fonts','night-sprint/CREDITS.md',
+for(const f of ['night-sprint/index.html','night-sprint/src','night-sprint/favicon.svg','night-sprint/style.css','night-sprint/fonts','night-sprint/textures','night-sprint/CREDITS.md',
   'vendor/THREE_LICENSE','vendor/three.module.js','vendor/addons/utils/BufferGeometryUtils.js']) {
   cpSync(join(root,f),join(dest,f),{recursive:true});
 }

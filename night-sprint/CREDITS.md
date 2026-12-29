@@ -52,9 +52,20 @@ node night-sprint/tools/concept.mjs /path/to/CarConcept.glb
 node night-sprint/tools/pilots.mjs /path/to/mint
 ```
 
+## Покрытия трассы
+
+Фотоматериалы [Poly Haven](https://polyhaven.com/) распространяются по [CC0 1.0](https://polyhaven.com/license). В каталоге `textures/` лежат оригинальные JPEG размером 1024 × 1024. Для каждого материала используются карта цвета в sRGB и карта нормалей OpenGL в линейном пространстве.
+
+| Материал | Авторы | Цвет | Нормали |
+|---|---|---|---|
+| [Asphalt 04](https://polyhaven.com/a/asphalt_04) | Sergej Majboroda, фото · Jenelle van Heerden, обработка | [diff](textures/asphalt_04_diff_1k.jpg) | [nor_gl](textures/asphalt_04_nor_gl_1k.jpg) |
+| [Leafy Grass](https://polyhaven.com/a/leafy_grass) | Charlotte Baglioni | [diff](textures/leafy_grass_diff_1k.jpg) | [nor_gl](textures/leafy_grass_nor_gl_1k.jpg) |
+
+Шейдер смешивает два масштаба, поворачивает плитки и меняет оттенок и силу рельефа с учётом погоды. В автономном HTML те же четыре файла встроены в страницу.
+
 ## Остальные ресурсы
 
-- Окружение, графика интерфейса и звуковые эффекты созданы для спринта. Трасса представляет собой укороченную авторскую интерпретацию Северной петли Нюрбургринга.
+- Геометрия трассы, небо, деревья, графика интерфейса и звуковые эффекты созданы для спринта. Трасса представляет собой укороченную авторскую интерпретацию Северной петли Нюрбургринга.
 - Three.js r170 и BufferGeometryUtils — [MIT](../vendor/THREE_LICENSE).
 - Exo 2 — [SIL OFL 1.1](fonts/exo-2-OFL.txt).
 - Golos Text — [SIL OFL 1.1](fonts/golos-text-OFL.txt).

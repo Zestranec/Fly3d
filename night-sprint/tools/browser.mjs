@@ -14,6 +14,17 @@ for(const [name,engine,settings] of tests) {
   try {
     const page=await browser.newPage({...settings,deviceScaleFactor:1});
     const errors=[];
+    const offline=root.startsWith('file:');
+    if(offline){
+      // WebKit's offline flag also blocks file: navigation. Deny HTTP(S)
+      // explicitly there so the local file itself can still open.
+      if(engine===webkit)await page.context().route(/^https?:/i,route=>route.abort('internetdisconnected'));
+      else await page.context().setOffline(true);
+    }
+    page.on('request',req=>{
+      if(/^https?:/.test(req.url()) && (offline || new URL(req.url()).origin!==new URL(root).origin))
+        errors.push('Unexpected remote resource '+req.url());
+    });
     page.setDefaultTimeout(12500);
     page.on('pageerror',err=>errors.push(err.message));
     page.on('console',msg=>{if(msg.type()==='error')errors.push(msg.text().slice(0,320))});
@@ -35,6 +46,17 @@ for(const [name,engine,settings] of tests) {
       assert.ok(dims.flat().every(Boolean),JSON.stringify(dims));
     };
     await open();
+    const materials=await page.evaluate(async()=>{
+      const links=document.querySelectorAll('link[rel=preload][as=image]');
+      return Promise.all(Array.from(links,async link=>{
+        const image=new Image();
+        image.crossOrigin='anonymous';image.src=link.href;
+        await image.decode();
+        return [link.id,image.naturalWidth,image.naturalHeight,new URL(link.href).protocol];
+      }));
+    });
+    assert.deepEqual(materials,['asphaltColor','asphaltNormal','grassColor','grassNormal']
+      .map(id=>[id,1024,1024,offline?'data:':new URL(root).protocol]));
     await shot('start');await fit();
     if(name==='desktop'){
       await page.setViewportSize({width:375,height:667});

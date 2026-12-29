@@ -1,6 +1,7 @@
 import {loadConcept} from './concept.js';
 import {loadCoupes} from './coupes.js';
 import {loadDrivers} from './driver.js';
+import {loadSurfaces} from './surfaces.js';
 import {icon,helmet} from './art.js';
 import {PILOTS,TRACKS,GOALS,quote} from './model.js';
 import {newSeed} from './random.js';
@@ -326,9 +327,9 @@ async function end() {
 
 async function boot(){
   try {
-    await Promise.all([loadConcept(),loadCoupes(),loadDrivers()]);
+    const [surfaces]=await Promise.all([loadSurfaces(),loadConcept(),loadCoupes(),loadDrivers()]);
     bind();show('debug',debug);
-    view=stage($('scene'));
+    view=stage($('scene'),surfaces);
     if(wallet.pending) {
       ({weather,pilot,goal,car}=wallet.pending.config);begin(wallet.pending);
     } else screen('setup');
