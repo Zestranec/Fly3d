@@ -1,6 +1,7 @@
 import {createStage} from './stage.js';
 import {ROSTER,roll} from './roster.js';
-import {HZ,simulate,playbackRate} from './combat.js';
+import {HZ,simulate} from './combat.js';
+import {direct,advance,shotAt,ramp} from './director.js';
 import {fresh,canPlay,quote,begin,settle,topUp} from './ledger.js';
 import {HAZARDS} from './hazards.js';
 import {WEAPON,WHEELS,PLATES,partCount} from './damage.js';
@@ -130,24 +131,30 @@ function pause(value){
 const pointers=new Map();
 function camera(cinema){
   pointers.clear();
-  Object.assign(stage.view,{orbit:0,tilt:0,zoom:1,cinema,focus:-1});
+  Object.assign(stage.view,{orbit:0,tilt:0,zoom:1,cinema,focus:-1,auto:true,lastShot:null});
   $('game').dataset.cinema=cinema;
   show('film',cinema);show('ticket',!cinema);show('hint',cinema);
-  set('target','Оба');set('skipText',cinema?'Итог':'Пропустить');
+  set('target','Авто');set('skipText',cinema?'Итог':'Пропустить');
+  $('live').classList.remove('slow');
   pause(false);
 }
 function start(ticket,isReplay=false){
   round=ticket;replay=isReplay;
   left=round.left;right=round.right;
   fight=simulate(left,right,ticket.seed,true,!!ticket.hazards,!!ticket.destruction);
+  stage.view.plan=direct(fight);
   stage.select([left,right],-10);
   time=-.66;speed=1;eventIndex=0;last=performance.now();
   changeMode('fight');
   camera(replay);
   $('seek').max=fight.end+1.395;
+  $('marks').replaceChildren(...stage.view.plan.highlights.map(s=>{
+    const mark=document.createElement('i');
+    mark.style.left=(100*s.hit.t/Number($('seek').max))+'%';
+    return mark;
+  }));
   if(matchMedia('(pointer:coarse)').matches)set('hint','Проведите для поворота · Сведите пальцы для отдаления');
   set('name0',ROSTER[left].name);set('name1',ROSTER[right].name);
-  set('live',ticket.showcase?'Кинобой':replay?'Повтор':'В бою');
   set('speed','×1');
   set('ticket',replay?'Повтор без ставки':'Ставка '+credits(round.stake*100)+'  ·  '+factor(round.odds));
   sound.play('start');updateHUD();
@@ -170,9 +177,13 @@ function damageHUD(i,mask){
   }).join('');
 }
 function updateHUD(){
+  const shot=stage.view.auto&&shotAt(stage.view.plan,time);
+  const slow=speed===1&&ramp(shot,time)>.55;
+  $('live').classList.toggle('slow',slow);
+  set('live',slow?'Слоумо':round.showcase?'Кинобой':replay?'Повтор':'В бою');
   if(replay){
     $('seek').value=Math.max(0,time);
-    if(time>4.5)show('hint',false);
+    if(time>2.65||shot?.hit)show('hint',false);
   }
   const frames=fight.frames;
   const current=frames[Math.max(0,Math.floor(time*HZ))]||frames.at(-1);
@@ -237,6 +248,7 @@ $('speed').onclick=()=>{
   const rates=replay?[1,.5,.25,2]:[1,2];
   speed=rates[(rates.indexOf(speed)+1)%rates.length];
   set('speed','×'+String(speed).replace('.',','));
+  updateHUD();
 };
 $('pause').onclick=()=>pause(!stage.view.paused);
 $('seek').oninput=()=>{
@@ -247,10 +259,16 @@ $('seek').oninput=()=>{
 };
 $('focus').onclick=()=>{
   const view=stage.view;
-  view.focus=view.focus===1?-1:view.focus+1;
-  view.zoom=1;
-  set('target',view.focus<0?'Оба':ROSTER[view.focus?right:left].name);
+  const auto=!view.auto&&view.focus===-1;
+  view.focus=view.auto?0:view.focus===0?1:-1;
+  Object.assign(view,{auto,zoom:1,tilt:0,orbit:0,lastShot:null});
+  set('target',auto?'Авто':view.focus<0?'Оба':ROSTER[view.focus?right:left].name);
+  updateHUD();
 };
+function manual(){
+  if(!stage.view.auto)return;
+  stage.view.auto=false;set('target','Оба');updateHUD();
+}
 const screen=$('scene'),distance=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
 const zoom=ratio=>{stage.view.zoom=Math.max(.56,Math.min(1.65,stage.view.zoom*ratio))};
 screen.onpointerdown=e=>{
@@ -261,6 +279,7 @@ screen.onpointerdown=e=>{
 screen.onpointermove=e=>{
   const p=pointers.get(e.pointerId);
   if(!p)return;
+  manual();
   const next={x:e.clientX,y:e.clientY},view=stage.view;
   if(pointers.size===2){
     const other=[...pointers.values()].find(q=>p!==q);
@@ -274,7 +293,7 @@ screen.onpointermove=e=>{
 screen.onlostpointercapture=e=>pointers.delete(e.pointerId);
 screen.addEventListener('wheel',e=>{
   if(!stage?.view.cinema)return;
-  e.preventDefault();zoom(Math.exp(e.deltaY*.0011));
+  e.preventDefault();manual();zoom(Math.exp(e.deltaY*.0011));
 },{passive:false});
 
 function tick(ms){
@@ -282,7 +301,7 @@ function tick(ms){
   last=ms;
   if(!$('modal').open&&!document.hidden){
     if(mode==='fight'&&!stage.view.paused){
-      time+=dt*speed*playbackRate(fight,time);
+      time=advance(fight,stage.view.plan,time,dt,stage.view.auto,speed);
       while(eventIndex<fight.events.length&&fight.events[eventIndex].t<=time){
         const e=fight.events[eventIndex++];sound.play(e.type==='hit'&&e.ko?'ko':e.type,e.kind);
       }
@@ -303,7 +322,7 @@ $('modal').onclick=e=>{
   if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)e.target.close();
 };
 $('rules').onclick=()=>dialog('Правила боя',
-  '<p><b>Кинобой</b> запускает бой выбранной пары без ставки. Перематывайте, замедляйте и останавливайте бой. Для поворота камеры тяните по арене. Масштаб меняется колесом мыши или жестом двумя пальцами. Кнопка «Оба» переключает камеру между роботами. Эти же функции доступны в киноповторе.</p>'+
+  '<p><b>Кинобой</b> запускает бой выбранной пары без ставки. Перематывайте, замедляйте и останавливайте бой. Для поворота камеры тяните по арене. Масштаб меняется колесом мыши или жестом двумя пальцами. В режиме «Авто» камера выбирает ракурсы и на скорости ×1 замедляет лучшие моменты. Они отмечены ромбами на шкале. Кнопка камеры переключает слежение за каждым роботом, общий план и «Авто». При повороте камеры автоматический монтаж отключается. Эти же функции доступны в киноповторе.</p>'+
   '<p><b>1. Выберите робота.</b> На старте ваш боец слева. Во время боя его отмечают красная стрелка и кольцо. Кнопка со стрелками меняет соперника. Чтобы поменяться с ним местами, нажмите на его карточку.</p>'+
   '<p><b>2. Укажите ставку.</b> Можно ввести от 1 до 10 000 целых кредитов в пределах баланса. Коэффициент зависит от пары и рассчитан по пробным боям. Сумма «При победе» уже включает ставку.</p>'+
   '<p><b>3. Нажмите «В бой».</b> У каждого робота 100 единиц брони. Роботы сражаются сами. Первый, кто потеряет всю броню, проигрывает. Сильный удар может подбросить робота. Пока он кувыркается, он не может атаковать. После 17 секунд на таймере основные удары наносят двойной урон.</p>'+

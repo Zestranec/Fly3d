@@ -10,20 +10,20 @@ export function texture(w,h,draw){
   return t;
 }
 
-const wear=texture(512,512,(c,w,h)=>{
+const wear=texture(1024,1024,(c,w,h)=>{
   const r=random(817);
   c.fillStyle='#eee';c.fillRect(0,0,w,h);
-  for(let i=0;i<32000;i++){
-    c.fillStyle='rgba(25,34,41,'+r()*.19+')';
+  for(let i=0;i<119000;i++){
+    c.fillStyle='rgba(25,34,41,'+r()*.14+')';
     c.fillRect(r()*w,r()*h,1+3*r(),1+3*r());
   }
-  for(let i=0;i<620;i++){
+  for(let i=0;i<1720;i++){
     const x=r()*w,y=r()*h;
     c.lineWidth=r()*2.2;
-    c.strokeStyle=r()<.45?'#fff9':'#1f222650';
+    c.strokeStyle=r()<.45?'#ffffff6e':'#1f222647';
     c.beginPath();c.moveTo(x,y);c.lineTo(x+r()**4*136,y-30*r());c.stroke();
   }
-  for(let i=0;i<1400;i++){
+  for(let i=0;i<3000;i++){
     c.fillStyle=r()<.6?'#15171a8a':'#ffffffae';
     if(r()<.5)c.fillRect(r()*w,(r()<.5?0:h)-3+6*r(),r()*13,r()*7);
     else c.fillRect((r()<.5?0:w)-3+6*r(),r()*h,r()*7,r()*12);
@@ -32,7 +32,7 @@ const wear=texture(512,512,(c,w,h)=>{
 export const steel=(color,metalness=.6,roughness=.36,map=null)=>new T.MeshStandardMaterial({color,roughness,metalness,map});
 wear.wrapS=wear.wrapT=T.RepeatWrapping;
 export function paint(color){
-  const m=new T.MeshPhysicalMaterial({color,map:wear,metalness:.63,roughness:.36,clearcoat:.53,
+  const m=new T.MeshPhysicalMaterial({color,map:wear,metalness:.63,roughness:.32,clearcoat:.39,
     clearcoatRoughness:.22,bumpMap:wear,bumpScale:.0016,roughnessMap:wear});
   m.userData.heat={value:0};
   m.onBeforeCompile=shader=>{
@@ -59,7 +59,7 @@ export const dark=steel(0x282c33,.81,.39,wear),rubber=steel(0x141519,.03,.77,wea
   iron=steel(0x646773,.88,.36,wear),silver=steel(0xd0d5da,.93,.24,wear),blade=steel(0xe4eaf3,.92,.19,wear),
   gold=steel(0xe48b32,.82,.29,wear),black=steel(0x090b0d,.41,.58),white=paint(0xebebdf);
 for(const m of [silver,blade,iron,dark,rubber]){
-  m.bumpMap=wear;m.bumpScale=m===rubber?.0048:.0014;
+  m.bumpMap=wear;m.bumpScale=m===rubber?.0033:.00085;
   m.roughnessMap=wear;
 }
 const geo=new Map();
@@ -78,6 +78,7 @@ export function box(p,m,x,y,z,w,h,d,r=0){
   o.scale.set(w,h,d);return o;
 }
 export function cyl(p,m,x,y,z,r,h,axis='y',n=16,rt=r){
+  if(n>=12&&r>.17)n=Math.max(n,32);
   const o=mesh(p,primitive([n,rt/r].join(),()=>new T.CylinderGeometry(rt/r,1,1,n)),m,x,y,z);
   o.scale.set(r,h,r);
   if(axis==='z')o.rotation.x=Math.PI/2;
@@ -92,7 +93,7 @@ export function bar(p,m,a,b,r,n=10){
 }
 export function plate(p,m,points,depth,z=0,bevel=.012){
   const shape=new T.Shape(points.map(q=>new T.Vector2(...q)));
-  const g=new T.ExtrudeGeometry(shape,{depth,bevelEnabled:bevel>0,bevelSize:bevel,bevelThickness:bevel,bevelSegments:1});
+  const g=new T.ExtrudeGeometry(shape,{depth,bevelEnabled:bevel>0,bevelSize:bevel,bevelThickness:bevel,bevelSegments:2});
   return mesh(p,g,m,0,0,z-depth/2);
 }
 export function batch(p){

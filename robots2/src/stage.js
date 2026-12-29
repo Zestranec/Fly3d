@@ -11,6 +11,7 @@ import {HZ} from './combat.js';
 import {SCALE,BASE_START} from './hazards.js';
 import {WEAPON,partCount} from './damage.js';
 import {wreckage} from './wreckage.js';
+import {shotAt,shotPose} from './director.js';
 
 const clamp=x=>Math.max(0,Math.min(x,1));
 const mix=(a,b,t)=>a+(b-a)*t;
@@ -40,11 +41,11 @@ export async function createStage(canvas,overlay,thumbnails){
   }
   renderer.toneMapping=T.NoToneMapping;
   scene.background=new T.Color(0x040608);
-  scene.fog=new T.FogExp2(0x121923,.023);
+  scene.fog=new T.FogExp2(0x121923,.014);
   const {update:walls,deck}=arena(scene),fragments=debris(scene),traps=machines(scene);
   const post=optics(renderer,scene,camera,deck),fx=pyro(scene);
   const mobile=matchMedia('(pointer:coarse)').matches;
-  const view={orbit:0,tilt:0,zoom:1,cinema:false,paused:false,focus:-1};
+  const view={orbit:0,tilt:0,zoom:1,cinema:false,paused:false,focus:-1,auto:true};
   let quality=1,avg=.02,samples=0,previous=0;
   const shadow=texture(128,128,c=>{
     const g=c.createRadialGradient(64,64,0,64,64,64);
@@ -69,9 +70,10 @@ export async function createStage(canvas,overlay,thumbnails){
   const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
   function fit(){
     w=canvas.clientWidth;h=canvas.clientHeight;
-    pixel=quality*Math.min(window.devicePixelRatio,1.72,Math.sqrt((mobile?1030000:2170000)/(w*h)));
+    const native=Math.min(window.devicePixelRatio,2.25,Math.sqrt((mobile?1720000:3380000)/(w*h)));
+    pixel=Math.min(native,Math.max(1,native*quality));
     renderer.setPixelRatio(pixel);renderer.setSize(w,h,false);
-    post.resize(canvas.width,canvas.height);
+    post.resize(canvas.width,canvas.height,quality);
     const ui=Math.min(window.devicePixelRatio,2);
     overlay.width=w*ui;overlay.height=h*ui;ctx.setTransform(ui,0,0,ui,0,0);
   }
@@ -92,14 +94,14 @@ export async function createStage(canvas,overlay,thumbnails){
     if(fight&&time<fight.end+1.4&&!view.paused&&elapsed>0&&elapsed<.5){
       avg=.92*avg+.08*elapsed;
       if(++samples>=30){
-        if(avg>.035)desired=Math.max(.63,quality-.15);
+        if(avg>.035)desired=Math.max(.72,quality-.14);
         else if(avg<.019)desired=Math.min(1,quality+.08);
         samples=0;
       }
     }else if(!fight||view.paused){desired=1;avg=.021;samples=0}
     if(w!==canvas.clientWidth||h!==canvas.clientHeight||desired!==quality){quality=desired;fit()}
     if(view.paused){
-      const signature=[time,w,h,view.focus,view.orbit,view.tilt,view.zoom].join('/');
+      const signature=[time,w,h,view.auto,view.focus,view.orbit,view.tilt,view.zoom].join('/');
       if(signature===frozen)return;
       frozen=signature;
     }else frozen=null;
@@ -112,7 +114,8 @@ export async function createStage(canvas,overlay,thumbnails){
     const intro=active?ease((time+.69)/(wide?.82:1.31)):0;
     const reveal=wide?1-ease((time-.04)/1.58):0;
     const opening=wide?ease((time+.66)/.66):0;
-    loose(pair,fight,time);
+    const pieces=loose(pair,fight,time);
+    const shot=active&&view.auto&&view.plan?shotAt(view.plan,time):null;
     const f=fight?fight.frames[Math.max(0,k)]:null;
     const u=fight?fight.frames[Math.max(0,k+1)]||f:null;
     const aspect=w/h,scale=Math.min(w/12.55,h/4.86);
@@ -143,7 +146,7 @@ export async function createStage(canvas,overlay,thumbnails){
       const dip=drag*clamp(1-y*2)*(.056+.017*Math.sin(time*29));
       bot.animate(active?time:motion,wind*(1-swing),attack,dead,active?read('travel'):0,active?a-fight.frames[0][i].a:0,mask,f?.[i].hp);
       root.position.set(x,y+.014,z);
-      ring.visible=active&&!dead&&!view.cinema&&end<1.4;
+      ring.visible=active&&!dead&&!view.cinema&&!shot?.hit&&end<1.4;
       ring.position.set(x,.023,z);ring.material.opacity=.52;
       root.rotation.order='YXZ';root.rotation.y=a+Math.sin(d*24)*clamp(1-d/.27)*.11;
       root.rotation.z=active?angle('pitch')-.065*attack+(f[i].boost?.09:0):0;
@@ -153,7 +156,7 @@ export async function createStage(canvas,overlay,thumbnails){
       root.position.add(pivot);root.position.y+=.68;
       shade.position.set(x,.012,z);shade.rotation.y=a;
       shade.material.opacity=Math.max(.31,.95-y*.35);
-      light.position.set(x-dir*.71,1.76,z-1.76);light.intensity=active?15:32;
+      light.position.set(x-dir*.71,1.76,z-1.76);light.intensity=active?11:24;
       flash.position.set(x+dir,1.4,z+.88);
       flash.color.set(f?.[i].ice||f?.[i].shock?0x00eeff:0xff6911);
       flash.intensity=dead?6+Math.sin(time*23)*4:clamp(1-d/.29)*31+(f?.[i].ice?5:0);
@@ -182,7 +185,7 @@ export async function createStage(canvas,overlay,thumbnails){
     let tilt=mix(startTilt,.652+reveal*.243+.082*Math.sin(time*.7)+.18*ease((1.18-aspect)/.6)
       +.205*overhead*(1-ease((end+.22)/.95))-.113*ease((end+.49)/.72),intro);
     let zoom=mix(previewHeight,duelWidth/aspect*(1-.073*ease((end+.76)/.72)),intro);
-    const distance=mix(13.18,13.43+reveal*6.4+.46*Math.max(0,depth-4),intro);
+    let distance=mix(13.18,13.43+reveal*6.4+.46*Math.max(0,depth-4),intro);
     let yaw=active&&!reduced?.21*Math.sin(time*.67)+.15*Math.sin(time*.36):0;
     // Rotate towards the nearest broadside view so the wreck cannot hide the winner.
     if(end>-.15){
@@ -205,9 +208,8 @@ export async function createStage(canvas,overlay,thumbnails){
     target.x+=lead*Math.sin(yaw);
     target.z+=lead*Math.cos(yaw);
     if(view.cinema&&active){
-      const orbit=view.orbit;
       const auto=reduced?0:Math.sin(time*.66)*.34;
-      yaw+=orbit+auto;
+      yaw+=auto;
       // Raise the lens gradually when one chassis comes between the other and the lens.
       let overlap=0;
       if(view.focus<0){
@@ -218,13 +220,30 @@ export async function createStage(canvas,overlay,thumbnails){
           overlap+=ease((2.55-lateral)/2.35)/21;
         }
       }
-      tilt=Math.max(.115,Math.min(1.38,tilt+view.tilt+(.49*overlap-.24)*(1-reveal)));
+      tilt+=(.49*overlap-.24)*(1-reveal);
       if(view.focus>=0){
-        const p=xyz[view.focus];
-        target.set(p.x,p.y+1.13,p.z);
+        target.copy(models[pair[view.focus]].root.localToWorld(new T.Vector3(0,.88,0)));
         zoom=Math.max(5.58/aspect,4.18);
       }
-      zoom*=view.zoom;
+    }
+    if(shot){
+      const subject=shot.hit&&models[pair[shot.hit.side]].root.localToWorld(new T.Vector3(0,.86,0));
+      const piece=pieces.find(p=>p.event===shot.part&&p.node.visible);
+      const pose=shotPose(shot,time,aspect,center,sep,lift,subject,piece?.node.position);
+      target.set(pose.x,pose.y,pose.z);
+      tilt=pose.tilt;yaw=pose.yaw;zoom=pose.height;distance=pose.distance;
+    }
+    if(view.cinema&&active){
+      // When a drag takes over a broadcast shot, preserve its framing, even
+      // on pause. Ease back to the free camera only once time advances.
+      if(view.auto)view.lastShot=shot?{time,tilt,yaw,zoom,distance,target:target.clone()}:null;
+      else if(view.lastShot&&view.focus<0){
+        const from=view.lastShot,weight=1-ease(Math.abs(time-from.time)/.87);
+        yaw+=Math.atan2(Math.sin(from.yaw-yaw),Math.cos(from.yaw-yaw))*weight;
+        tilt=mix(tilt,from.tilt,weight);zoom=mix(zoom,from.zoom,weight);
+        distance=mix(distance,from.distance,weight);target.lerp(from.target,weight);
+      }
+      yaw+=view.orbit;tilt=Math.max(.115,Math.min(1.38,tilt+view.tilt));zoom*=view.zoom;
     }
     camera.position.set(0,distance*Math.sin(tilt),distance*Math.cos(tilt)).applyAxisAngle(up,yaw*intro).add(target);
     camera.aspect=aspect;camera.fov=2*Math.atan(zoom/(distance*2))*180/Math.PI;
@@ -233,9 +252,9 @@ export async function createStage(canvas,overlay,thumbnails){
     traps(fight,motion,camera,opening);
     walls(camera,mix(1,SCALE,opening));
     fx(fight,motion,pair.map(i=>models[i].root),units);
-    post.render(motion,!active,distance,view.paused);
+    post.render(motion);
     ctx.clearRect(0,0,w,h);
-    effects({ctx,w,h,scale:w/(zoom*aspect),point,events,f,pair,time,now:motion,active,cinema:view.cinema});
+    effects({ctx,w,h,scale:w/(zoom*aspect),point,events,f,pair,time,now:motion,active,cinema:view.cinema||!!shot?.hit});
   }
   return {draw,select,view};
 }
@@ -249,11 +268,36 @@ function effects({ctx:c,w,h,scale:s,point,events,f,pair,time,now,active,cinema})
     c.fillRect(x-radius,y-radius,2*radius,2*radius);c.globalAlpha=1;
   };
   const arc=(a,b,color,amount)=>{
-    c.beginPath();c.moveTo(...a);
-    for(let i=1;i<13;i++)c.lineTo(mix(a[0],b[0],i/13)+(r()-.5)*amount,mix(a[1],b[1],i/13)+(r()-.5)*amount);
-    c.lineTo(...b);
-    c.shadowColor=color;c.shadowBlur=10;c.strokeStyle=color;c.lineWidth=Math.max(2,s*.045);c.stroke();
-    c.shadowBlur=2;c.strokeStyle='#edffff';c.lineWidth=Math.max(1,s*.017);c.stroke();c.shadowBlur=0;
+    // A hot core, diffuse corona and small forks. Displace normal to the
+    // discharge path so a foreshortened arc never turns into a large scribble.
+    const dx=b[0]-a[0],dy=b[1]-a[1],len=Math.hypot(dx,dy);
+    if(len<2)return;
+    const nx=-dy/len,ny=dx/len,n=Math.min(56,Math.ceil(len/6)+5);
+    const spread=Math.min(.126*len,amount);
+    const points=[a];
+    let bend=0;
+    for(let i=1;i<n;i++){
+      const t=i/n;
+      bend=bend*.69+(r()-.5)*spread*.64;
+      const lateral=bend*Math.sin(Math.PI*t)+spread*.19*(r()-.5);
+      points.push([a[0]+dx*t+nx*lateral,a[1]+dy*t+ny*lateral]);
+    }
+    points.push(b);c.save();c.lineJoin='round';c.lineCap='round';
+    const width=Math.min(2.15,Math.max(.7,s*.012));
+    c.beginPath();
+    for(let i=2;i<n-2;i++){
+      if(r()>.12)continue;
+      let [x,y]=points[i];const dir=r()<.5?1:-1;c.moveTo(x,y);
+      for(let j=0;j<5;j++){
+        const d=dir*spread*.22*r();
+        x+=dx*.016+d*nx;y+=dy*.016+d*ny;c.lineTo(x,y);
+      }
+    }
+    c.globalAlpha=.73;c.strokeStyle='#7dbcff';c.lineWidth=.68*width;c.stroke();
+    c.beginPath();c.moveTo(...a);for(const q of points)c.lineTo(...q);
+    c.shadowColor=color;c.shadowBlur=12;c.strokeStyle=color;c.lineWidth=3.1*width;c.globalAlpha=.53;c.stroke();
+    c.strokeStyle='#a1ccff';c.shadowBlur=5;c.globalAlpha=.87;c.lineWidth=1.6*width;c.stroke();
+    c.strokeStyle='#fff';c.lineWidth=width*.66;c.stroke();c.restore();
   };
   c.save();c.globalCompositeOperation='lighter';
   for(const [i,id] of pair.entries()){

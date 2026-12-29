@@ -6,8 +6,8 @@
   <meta name="theme-color" content="#090b11">
   <title>IRONCLASH II • Битва роботов</title>
   <link rel="icon" href="favicon.svg">
-  <link rel="stylesheet" href="style.css">
-  <script type="importmap">{"imports":{"three":"../vendor/three.module.js"}}</script>
+  <link rel="stylesheet" href="style.css?v=director1">
+  <script type="importmap">{"imports":{"three":"../vendor/three.module.js","./src/stage.js":"./src/stage.js?v=director1","./src/optics.js":"./src/optics.js?v=director1","./src/robot.js":"./src/robot.js?v=director1","./src/arena.js":"./src/arena.js?v=director1","./src/parts.js":"./src/parts.js?v=director1","./src/wreckage.js":"./src/wreckage.js?v=director1","./src/director.js":"./src/director.js?v=director1"}}</script>
 </head>
 <body>
   <svg class="defs" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
@@ -60,8 +60,8 @@
         <div id="film" hidden>
           <span id="hint">Вращайте камеру мышью · Колесо меняет масштаб</span>
           <button id="pause" aria-label="Пауза"><svg viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></svg></button>
-          <input type="range" id="seek" min="0" max="1" step=".005" value="0" aria-label="Момент боя">
-          <button id="focus" title="За кем следит камера"><svg viewBox="0 0 24 24"><path d="M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6"/><circle cx="12" cy="12" r="4"/></svg><span id="target"></span></button>
+          <div class="timeline"><input type="range" id="seek" min="0" max="1" step=".005" value="0" aria-label="Момент боя"><div id="marks" aria-hidden="true"></div></div>
+          <button id="focus" title="Автоматическая трансляция, первый робот, второй робот или общий план"><svg viewBox="0 0 24 24"><path d="M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6"/><circle cx="12" cy="12" r="4"/></svg><span id="target"></span></button>
         </div>
         <button id="speed" title="Скорость показа">×1</button><button id="skip"><span id="skipText">Пропустить</span><svg><use href="#skipIcon"/></svg></button>
       </div>
@@ -107,6 +107,6 @@
     <div class="dialoghead"><h2 id="heading"></h2><button class="icon" id="dismiss" aria-label="Закрыть"><svg><use href="#close"/></svg></button></div>
     <div id="content"></div>
   </dialog>
-  <script type="module" src="src/main.js"></script>
+  <script type="module" src="src/main.js?v=director1"></script>
 </body>
 </html>

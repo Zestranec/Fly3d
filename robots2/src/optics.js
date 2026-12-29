@@ -59,8 +59,20 @@ void main(){
 const finish=`
 varying vec2 coord;
 uniform sampler2D source,bloom,halo,zBuffer;
-uniform float clock,studioView,focus,hdr;
+uniform float clock,hdr,span;
 uniform vec2 stepUV;
+float distanceAt(vec2 uv){
+  float z=texture2D(zBuffer,uv).r;
+  return .075*58./(58.-z*(58.-.075));
+}
+// Opposed depth taps cancel the slope of a flat plate. Reject distant
+// silhouettes and keep the radius small enough for seams and wheel wells.
+float cavity(vec2 uv,vec2 v,float d,float radius){
+  vec2 dz=d-vec2(distanceAt(uv+v),distanceAt(uv-v));
+  vec2 weight=1.-smoothstep(vec2(.26),vec2(.72),abs(dz));
+  vec2 occ=weight*dz*inversesqrt(dz*dz+radius*radius);
+  return clamp(occ.x+occ.y-.095,0.,1.45);
+}
 vec3 film(vec3 x){
   // Fitted ACES response with a short toe to keep detail in worn steel.
   return clamp((x*(2.51*x+.03))/(x*(2.43*x+.59)+.14),0.,1.);
@@ -71,28 +83,33 @@ void main(){
   vec3 fog=texture2D(halo,uv).rgb;
   float hot=smoothstep(.15,.83,bright.r-bright.b)*smoothstep(.16,.54,bright.r-bright.g);
   // Shimmer stays local to the moving, emissive orange regions.
-  uv+=hot*stepUV*1.72*vec2(sin(uv.y*180.+clock*26.+sin(uv.x*80.)),cos(clock*20.+uv.x*91.));
-  float d=texture2D(zBuffer,uv).x;
-  float depth=.075*58./(58.-d*(58.-.075));
-  float coc=smoothstep(2.,7.,depth-focus)*studioView;
-  vec2 px=stepUV*(1.+coc*2.7);
+  uv+=hot*stepUV*.6*vec2(sin(uv.y*180.+clock*26.+sin(uv.x*80.)),cos(clock*20.+uv.x*91.));
+  // Preserve native pixels at every focal distance. Limit the detail
+  // boost against hot emissive pixels so they cannot print dark halos.
   vec3 raw=texture2D(source,uv).rgb;
-  vec3 around=texture2D(source,uv+vec2(px.x,0.)).rgb+texture2D(source,uv-vec2(px.x,0.)).rgb;
-  around+=texture2D(source,uv+vec2(0.,px.y)).rgb+texture2D(source,uv-vec2(0.,px.y)).rgb;
-  around+=texture2D(source,uv+px*.78).rgb+texture2D(source,uv-px*.78).rgb;
-  px.y=-px.y;
-  around+=texture2D(source,uv+px*.78).rgb+texture2D(source,uv-px*.78).rgb;
-  vec3 color=mix(raw,around*.125,coc*.9-.11);
-  color=max(vec3(.0),color)+bright*.129+fog*.152;
+  vec3 n=texture2D(source,uv+vec2(0.,stepUV.y)).rgb;
+  vec3 s=texture2D(source,uv-vec2(0.,stepUV.y)).rgb;
+  vec3 e=texture2D(source,uv+vec2(stepUV.x,0.)).rgb;
+  vec3 w=texture2D(source,uv-vec2(stepUV.x,0.)).rgb;
+  vec3 bell=.25*(n+s+e+w);
+  vec3 limit=raw*.15+.003;
+  vec3 color=raw+clamp(.36*(raw-bell),-limit,limit);
+  float d=distanceAt(uv);
+  float r=clamp(.108/(span*d),2.,18.);
+  vec2 offset=stepUV*r;
+  float ao=cavity(uv,vec2(offset.x,0.),d,.108)+cavity(uv,vec2(0.,offset.y),d,.108);
+  ao+=cavity(uv,offset*.32,d,.049)+cavity(uv,offset*vec2(.32,-.32),d,.049);
+  color*=max(.55,1.-.103*ao);
+  color+=bright*.081+fog*.08;
   vec2 v=(coord-.5)*vec2(1.,.86);
   color*=1.-.53*dot(v,v);
   color=film(color*mix(.85,.72,hdr));
-  color=mix(vec3(dot(color,vec3(.2126,.7152,.0722))),color,1.065);
+  color=mix(vec3(dot(color,vec3(.2126,.7152,.0722))),color,1.008);
   color=clamp(color*vec3(1.024,1.005,1.)+vec3(.001,.002,.003)-.004,0.,1.);
   gl_FragColor=vec4(color,1.);
   #include <colorspace_fragment>
   float grain=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711,.005837))));
-  gl_FragColor.rgb+=(grain-.5)*.021;
+  gl_FragColor.rgb+=(grain-.5)*.009;
 }`;
 
 export function optics(renderer,scene,camera,deck){
@@ -107,8 +124,9 @@ export function optics(renderer,scene,camera,deck){
   const postCam=new T.OrthographicCamera(-1,1,1,-1,0,1),quad=new T.Mesh(new T.PlaneGeometry(2,2));
   quad.frustumCulled=false;
   const uniforms={
-    source:{value:null},bloom:{value:mid.texture},halo:{value:far.texture},zBuffer:{value:image.depthTexture},
-    clock:{value:0},studioView:{value:0},stepUV:{value:new T.Vector2()},threshold:{value:1},focus:{value:13},hdr:{value:+hdr}
+    source:{value:null},bloom:{value:mid.texture},halo:{value:far.texture},
+    clock:{value:0},stepUV:{value:new T.Vector2()},threshold:{value:1},hdr:{value:+hdr},
+    zBuffer:{value:image.depthTexture},span:{value:1}
   };
   const shader=fragmentShader=>new T.ShaderMaterial({vertexShader,fragmentShader,uniforms,depthTest:false,depthWrite:false,toneMapped:false});
   const soften=shader(blur),grade=shader(finish),mirror=camera.clone(),direction=new T.Vector3();
@@ -139,11 +157,11 @@ export function optics(renderer,scene,camera,deck){
     quad.material=out?soften:grade;
     renderer.setRenderTarget(out);renderer.render(quad,postCam);
   }
-  function resize(w,h){
+  function resize(w,h,quality){
     const resize=(rt,k)=>rt.setSize(Math.max(1,Math.round(w*k)),Math.max(1,Math.round(h*k)));
-    resize(image,1);resize(reflection,mobile?.24:.36);resize(near,.5);resize(mid,.22);resize(far,.075);
+    resize(image,1);resize(reflection,(mobile?.26:.4)*quality);resize(near,.5*quality);resize(mid,.22*quality);resize(far,.075);
   }
-  function render(t,select,focus,freeze){
+  function render(t){
     camera.getWorldDirection(direction);
     mirror.position.copy(camera.position);mirror.position.y*=-1;
     direction.y*=-1;
@@ -155,8 +173,9 @@ export function optics(renderer,scene,camera,deck){
     renderer.setRenderTarget(reflection);renderer.render(scene,mirror);
     deck.visible=true;renderer.shadowMap.autoUpdate=true;
     renderer.setRenderTarget(image);renderer.render(scene,camera);
-    pass(image,near,1,hdr?.96:.81);pass(near,mid,1.52,0);pass(mid,far,1.83,0);
-    uniforms.clock.value=t;uniforms.studioView.value=select?1:freeze?.68:.18;uniforms.focus.value=focus;
+    pass(image,near,1,hdr?1.39:.86);pass(near,mid,1.52,0);pass(mid,far,1.83,0);
+    uniforms.clock.value=t;
+    uniforms.span.value=2/(image.height*camera.projectionMatrix.elements[5]);
     pass(image,null,1,0);
   }
   return {resize,render};

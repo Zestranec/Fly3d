@@ -140,7 +140,7 @@ export function arena(parent){
   deck.rotation.x=-pi/2;
   const r=random(652);
   const stripes=[lit(0xff2307),lit(0x008aff)],panels=[lit(0x55150f),lit(0x063471)];
-  const lamp=lit(0xe4eeff);lamp.color.multiplyScalar(6.8);
+  const lamp=lit(0xe4eeff);lamp.color.multiplyScalar(5.5);
   stripes.forEach(s=>s.color.multiplyScalar(3.1));
   const banner=lit(0xf4f5ff);
   banner.map=texture(1024,128,c=>{
@@ -221,9 +221,9 @@ export function arena(parent){
       for(let u=-2;u<=2;u++)for(const y of [3.651,3.887]){
         cyl(structure,lamp,x+u*.284,y,-EDGE+.20,.091,.069,'z',10);
       }
-      glow(wall,x,3.766,-EDGE+.36,0xb0cbff,4.6,2.42,.97);
-      glow(wall,x,3.766,-EDGE+.36,col?0x086aff:0xff2813,7,5,.64);
-      glow(wall,x,1.78,-EDGE+.36,col?0x085aff:0xff1a07,9.3,5.6,.59);
+      glow(wall,x,3.766,-EDGE+.36,0xb0cbff,3.7,1.94,.61);
+      glow(wall,x,3.766,-EDGE+.36,col?0x086aff:0xff2813,6,4,.34);
+      glow(wall,x,1.78,-EDGE+.36,col?0x085aff:0xff1a07,8,4.95,.28);
       for(let k=0;k<6;k++)glow(wall,x+(r()-.5)*2.8,1.31+r()*2.2,-EDGE-.38,0xc7ddff,.055+r()*.24,.12,.84);
     }
     batch(structure);

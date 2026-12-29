@@ -66,7 +66,7 @@ function separate(model,event,frame,first,pool,shadow){
   body.angularVelocity.set(5+r()*8,-7+14*r(),(r()<.5?-1:1)*(8+11*r()));
   const shade=mesh(pool,shadow.geometry,shadow.material);
   shade.rotation.x=-Math.PI/2;
-  return {node,body,shade,t,radius:Math.min(1.4,half.length())};
+  return {node,body,shade,t,event,radius:Math.min(1.4,half.length())};
 }
 
 export function wreckage(scene,models,texture){
@@ -74,17 +74,19 @@ export function wreckage(scene,models,texture){
     geometry:new T.PlaneGeometry(2.6,2.6),
     material:new T.MeshBasicMaterial({map:texture,transparent:true,opacity:.58,depthWrite:false})
   };
+  const spin=new T.Quaternion();
   let round,physics,tick,pieces,events,next;
   return (pair,fight,time)=>{
-    if(fight!==round||tick>0&&time<tick*STEP-STEP){
+    const sample=Math.max(0,time/STEP),to=Math.ceil(sample-1e-8);
+    if(fight!==round||to<tick){
       pool.clear();round=fight;tick=0;next=0;pieces=[];
       physics=fight?.destruction?createWorld(fight.edge):null;
       events=fight?.events.filter(e=>e.type==='break');
     }
-    if(!physics)return;
+    if(!physics)return [];
     const {world,drivers}=physics;
     // Fixed substeps work identically at normal speed, x2 and on skip.
-    while(tick<Math.floor(time/STEP)){
+    while(tick<to){
       const now=++tick*STEP;
       const frame=fight.frames[tick>>1],after=fight.frames[(tick>>1)+1]||frame;
       for(let i=0;i<2;i++){
@@ -101,10 +103,17 @@ export function wreckage(scene,models,texture){
         pieces.push(p);world.addBody(p.body);
       }
     }
-    for(const {node,body,shade,radius} of pieces){
-      node.position.copy(body.position);node.quaternion.copy(body.quaternion);
+    for(const {node,body,shade,radius,t} of pieces){
+      node.visible=shade.visible=time+1e-8>=t;
+      if(!node.visible)continue;
+      // Draw a fractional physics step so the tracked wheel and its shadow
+      // keep moving smoothly at quarter speed, including on a backward seek.
+      const q=1-Math.max(0,to-sample);
+      node.position.copy(body.previousPosition).lerp(body.position,q);
+      node.quaternion.copy(body.previousQuaternion).slerp(spin.copy(body.quaternion),q);
       shade.position.set(node.position.x,.019,node.position.z);
       shade.scale.setScalar(radius/(1+.24*node.position.y));
     }
+    return pieces;
   };
 }

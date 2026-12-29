@@ -11,21 +11,39 @@ function wheel(p,x,r,outer,m,tread,drive){
   const hub=group(drive.root,x,y,outer*.91);
   drive.parts.set(bit,hub);
   drive.wheels.push({hub,r,outer});
-  cyl(hub,rubber,0,0,0,r,.465,'z',24);
-  for(let i=0;i<20;i++){
-    const a=pi*i/10;
-    box(hub,tread?dark:rubber,r*Math.cos(a),r*Math.sin(a),0,.064,.097,.475).rotation.z=a;
+  // A rounded sidewall and two offset rows of tread remain legible on a
+  // free-spinning wheel. Keep the same envelope as the detached collider.
+  const profile=[[.60,-.212],[.79,-.225],[.904,-.211],[.95,-.174],[.963,-.113],
+    [.963,.113],[.95,.174],[.904,.211],[.79,.225],[.60,.212],[.60,-.212]];
+  const tyre=new T.LatheGeometry(profile.map(([k,z])=>new T.Vector2(k*r,z)),48);
+  mesh(hub,tyre,rubber).rotation.x=pi/2;
+  for(const s of both){
+    const bead=new T.TorusGeometry(.858*r,.0075,5,48);
+    mesh(hub,bead,rubber,0,0,.219*s);
+    for(let i=0;i<24;i++){
+      const a=pi*(i+(s>0?.46:0))/12;
+      const lug=box(hub,tread?dark:rubber,r*.969*Math.cos(a),r*.969*Math.sin(a),s*.109,
+        .048,.154*r,.215);
+      lug.rotation.order='ZXY';lug.rotation.z=a;lug.rotation.x=.24*s;
+    }
   }
-  cyl(hub,dark,0,0,.241*outer,r*.805,.04,'z',16);
-  cyl(hub,iron,0,0,-.243*outer,r*.52,.035,'z',10);
-  cyl(hub,m,0,0,.265*outer,r*.67,.055,'z',12);
-  cyl(hub,iron,0,0,.301*outer,r*.525,.044,'z',12);
-  cyl(hub,silver,0,0,.337*outer,r*.26,.044,'z',8);
-  cyl(hub,dark,0,0,.367*outer,r*.15,.03,'z',6);
-  for(let i=0;i<6;i++)cyl(hub,silver,r*.411*Math.sin(i*pi/3),r*.411*Math.cos(i*pi/3),.327*outer,r*.049,.013,'z',6);
+  cyl(hub,dark,0,0,0,r*.705,.452,'z',40);
+  cyl(hub,iron,0,0,-.243*outer,r*.52,.035,'z',28);
+  cyl(hub,dark,0,0,-.262*outer,r*.26,.025,'z',16);
+  cyl(hub,m,0,0,.249*outer,r*.685,.051,'z',40);
+  mesh(hub,new T.TorusGeometry(.67*r,.009,6,40),silver,0,0,.275*outer);
+  cyl(hub,iron,0,0,.282*outer,r*.504,.024,'z',40);
+  cyl(hub,dark,0,0,.303*outer,r*.302,.035,'z',24);
+  cyl(hub,silver,0,0,.329*outer,r*.224,.035,'z',6);
+  cyl(hub,dark,0,0,.348*outer,r*.119,.011,'z',6);
+  for(let i=0;i<6;i++){
+    const a=pi*i/3,x=r*.401*Math.sin(a),y=r*.401*Math.cos(a);
+    cyl(hub,dark,x,y,.295*outer,r*.098,.012,'z',12);
+    cyl(hub,silver,x,y,.309*outer,r*.065,.02,'z',6);
+  }
   for(let i=0;i<12;i++){
     const a=pi*i/6;
-    box(hub,black,r*.582*Math.cos(a),r*.582*Math.sin(a),.298*outer,.041,.056,.014).rotation.z=a;
+    box(hub,black,r*.579*Math.cos(a),r*.579*Math.sin(a),.275*outer,.036,.055,.015).rotation.z=a;
   }
   batch(hub);
 }

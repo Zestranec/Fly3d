@@ -265,7 +265,12 @@ dialog::backdrop{background:#010309bb;backdrop-filter:blur(4px)}
 #film{display:flex;gap:inherit;align-items:center;flex:1;min-width:0}
 #game[data-cinema=true] #watch{background:#090c12d9;padding:9px;border-radius:10px;border:1px solid #69728455;box-shadow:0 6px 22px #0006}
 #hint{position:absolute;bottom:calc(100% + 10px);left:50%;transform:translateX(-50%);white-space:nowrap;font-size:13px;font-weight:550;padding:6px 11px;background:#090a0dbe;color:#eef3f8;border-radius:4px;pointer-events:none}
-#seek{flex:1;min-width:60px;height:34px;cursor:pointer;accent-color:var(--gold);margin:0 8px;touch-action:none}
+.timeline{flex:1;min-width:60px;height:34px;margin:0 8px;position:relative}
+#seek{width:100%;height:100%;cursor:pointer;accent-color:var(--gold);margin:0;touch-action:none}
+#marks{position:absolute;inset:auto 8px 0;height:5px;pointer-events:none}
+#marks i{position:absolute;bottom:0;background:#ffca3c;width:6px;height:6px;transform:translateX(-50%) rotate(45deg);border:1px solid #34220a}
+#live.slow{display:inline-flex;align-items:center;gap:.45em;color:var(--gold);background:#100f0ce6;padding:.25em .48em;box-shadow:inset 2px 0 var(--gold);letter-spacing:.105em}
+#live.slow:before{content:'';border-left:.57em solid currentColor;border-block:.38em solid transparent}
 #watch #pause{color:var(--gold);padding:0 13px}
 #pause path{stroke-width:3}
 #watch #focus{min-width:10em;color:#f3f5fb}
@@ -280,7 +285,7 @@ dialog::backdrop{background:#010309bb;backdrop-filter:blur(4px)}
   #game[data-cinema=true] #watch button{height:36px;font-size:12px;padding:0 9px}
   #watch #focus{min-width:8.6em}
   #watch #speed{min-width:4.7em}
-  #seek{order:-1;flex-basis:100%;margin:0 6px;height:28px}
+  .timeline{order:-1;flex-basis:100%;margin:0 6px;height:28px}
   #game[data-cinema=true] #skip{margin-left:auto}
 }
 @media(max-width:390px){
@@ -293,6 +298,6 @@ dialog::backdrop{background:#010309bb;backdrop-filter:blur(4px)}
 @media(max-height:540px) and (orientation:landscape){
   #cinema{font-size:11px}
   #game[data-cinema=true] #watch{bottom:2%;padding:4px;flex-wrap:nowrap}
-  #seek{flex-basis:0;order:0}
+  .timeline{flex-basis:0;order:0}
   #hint{display:none}
 }
