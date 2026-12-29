@@ -1,17 +1,21 @@
 import {PILOTS} from './model.js';
 export const colors=['#c2ff06','#e32027','#14bfff','#b079ff','#f2f6ff','#515764'];
 export const accents=['#ff551f','#ffe423','#a4ff0c','#09d7c8','#3077ff','#ec2982','#fff','#272a32'];
-export const stock={shape:7,scheme:1,accent:6,plate:'',number:21,name:'Север',paint:1,rims:2,wing:true,stripe:true};
-export const bodies=['V12','RS','LM','GTX','S8','XR','LMP','GT3'];
+export const stock={shape:8,scheme:2,accent:0,plate:'',number:21,name:'Север',paint:4,rims:0,wing:true,stripe:true};
+export const bodies=['V12','RS','LM','GTX','S8','XR','LMP','GT3','911','M4','488'];
+export const marques=['Porsche 911 GT3','BMW M4 GT3','Ferrari 488 Pista Widebody'];
 const defaults=[
   {paint:4,scheme:2,accent:3,rims:0},
   {paint:3,scheme:1,accent:2,rims:1},
   {paint:2,scheme:3,accent:0,rims:0},
-  {},
+  {paint:1,scheme:1,accent:6,rims:2},
   {paint:5,scheme:1,accent:0,rims:1},
   {paint:0,scheme:2,accent:7,rims:0},
   {paint:2,scheme:3,accent:6,rims:0},
-  {}
+  {paint:1,scheme:1,accent:6,rims:2},
+  {},
+  {paint:2,scheme:3,accent:6,rims:1},
+  {paint:1,scheme:1,accent:6,rims:2}
 ];
 const splitter=typeof Intl.Segmenter==='function'?new Intl.Segmenter('ru'):null;
 export function plateText(value=''){
@@ -39,9 +43,13 @@ export function collection(active,saved) {
 export function gridCars({pilot,car}) {
   car=clean(car);
   return PILOTS.map((p,i)=>i===pilot ? {...car,color:colors[car.paint]} :
-    {shape:car.shape>=4?4+(car.shape+(i+3-pilot)%3)%4:(car.shape+i+3-pilot)%3,number:p.number===car.number?46:p.number,name:p.name,
+    {shape:rivalBody(car.shape,(i+3-pilot)%3),number:p.number===car.number?46:p.number,name:p.name,
       color:[['#fb3c1a','#1eaaff','#a379ff'],['#eefaff','#ff7021','#34e7c7']][car.paint===i+1 ? 1:0][i],
       scheme:[3,1,2][i],accent:[1,6,3][i],rims:i,stripe:true,wing:i!==2});
+}
+function rivalBody(shape,offset){
+  if(shape>=8)return 8+(shape-8+offset)%3;
+  return shape>=4?4+(shape-4+offset)%4:(shape+offset)%3;
 }
 
 // A separate kit for each driver. Older saves only have a car.

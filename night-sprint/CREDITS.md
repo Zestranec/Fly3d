@@ -1,5 +1,27 @@
 # Материалы Apex Sprint
 
+## Porsche, BMW и Ferrari
+
+Три модели, колёса и их адаптации в `src/club-data.js` доступны по [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Это работы авторов 3D-моделей. Производители автомобилей в проекте не участвуют.
+
+| В гараже | Автор и оригинал | Файл для конвертации |
+|---|---|---|
+| Porsche 911 GT3 (992) | kevin (ケビン), [Porsche 911 GT3 2022](https://sketchfab.com/3d-models/porsche-911-gt3-2022-39df8be273464c6980171f5758bfde97) | [Вариант, подготовленный Terra-Alchemy в Blender](https://github.com/Terra-Alchemy/luxury-garage/blob/ca087411cc2679de9da46cbd4b6557c5cbe69af1/public/cars/gt3-992.glb) → `p992.glb` |
+| BMW M4 GT3 | toddeppe, [BMW M4 GT3](https://sketchfab.com/3d-models/bmw-m4-gt3-cbf6fd3ea47f41b3aad3f385ee0ee853) | [Оптимизированный кузов от flberger1987](https://github.com/flberger1987/hybridx-gt/blob/8743c790b5496780ef4ad8946c570ed7a55ea121/assets/car/body-bmw.glb) → `bmwBody.glb` |
+| Колёса BMW и Porsche | toddeppe, [Race Car 01](https://sketchfab.com/3d-models/race-car-01-7243b4952d4341ff96d2c5a9ff431238) и BMW M4 GT3 | [Подготовленные flberger1987 колёса](https://github.com/flberger1987/hybridx-gt/blob/8743c790b5496780ef4ad8946c570ed7a55ea121/assets/car/wheel.glb) → `wheel.glb` |
+| Ferrari 488 Pista Widebody | Dev365TH (gg7747boyz), [Ferrari 488 Pista Widebody](https://sketchfab.com/3d-models/ferrari-488-pista-widebody-16c28f5b3ed24991ac3d1208f4a8bc1f) | [Экспорт Sketchfab](https://github.com/AuraK-7/wild-racing-models/blob/6c6a4875004713fe23f3a5ae1bc6c6c075214be3/models/Ferrari/ferrari_488_pista_widebody.glb) → `F488.glb` |
+
+У всех трёх кузовов изменены масштаб и плотность сетки, разбивка по деталям, локальное затенение, материалы, оптика, окраска, номера и посадка гонщика. У Porsche заменены решётки, у BMW отделены воздухозаборники, у 488 добавлены каркас и съёмное антикрыло. Модель Ferrari изображает модификацию 488 Pista с широким кузовом. Гоночное оснащение в этой игре стилизовано автором адаптации.
+
+Для пересборки положите эти четыре файла в отдельную папку, установите туда зависимости конвертера и выполните из корня проекта
+
+```sh
+npm install --prefix /путь/к/папке --ignore-scripts @gltf-transform/core@4.2.1 @gltf-transform/extensions@4.2.1 meshoptimizer@0.25.0 draco3dgltf@1.5.7
+node night-sprint/tools/club.mjs /путь/к/папке
+```
+
+Для самой игры установка этих пакетов не нужна.
+
 ## Кузова S8, XR, LMP и GT3
 
 Автор — [vinish.dev](https://vinish.dev/free-3d-models/). Модели из коллекций [Premium Modern Supercars](https://vinish.dev/free-3d-models/premium-modern-supercars) и [Premium Track Racers](https://vinish.dev/free-3d-models/premium-track-racers), их текстуры и адаптации в `src/gt-data.js` распространяются на условиях [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Обозначения в гараже придуманы для игры.

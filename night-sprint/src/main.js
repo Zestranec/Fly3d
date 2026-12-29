@@ -10,7 +10,7 @@ import {PILOTS,TRACKS,GOALS,quote} from './model.js';
 import {newSeed} from './random.js';
 import {fixture,DRIVE,LIGHTS} from './scenario.js';
 import {start,settle} from './ledger.js';
-import {bodies,collection,clean,plateText,colors,accents,gridCars,outfits,fabrics,shields,shades,visorNames} from './garage.js';
+import {bodies,marques,collection,clean,plateText,colors,accents,gridCars,outfits,fabrics,shields,shades,visorNames} from './garage.js';
 import {playback} from './replay.js';
 import {frame} from './physics.js';
 import {store} from './storage.js';
@@ -36,7 +36,8 @@ function warn(msg) {
 const db=store(debug,warn);
 let wallet=db.read(), car=clean(wallet.car), draft, fleet, mode='setup',angle=-.799;
 // A showroom link previews one slot without overwriting the saved selection.
-const showcaseSlot=bodies.indexOf(qs.get('car')?.toUpperCase());
+const requestedBody=qs.get('car')?.toUpperCase();
+const showcaseSlot=bodies.indexOf(({PORSCHE:'911',BMW:'M4',FERRARI:'488'})[requestedBody]??requestedBody);
 if(showcaseSlot>=0&&!wallet.pending)car=collection(car,wallet.fleet)[showcaseSlot];
 let kits=outfits(wallet.kits),fitting,tab='car',selectedPilot=0,zoom=false;
 let weather=debug && Object.hasOwn(TRACKS,qs.get('weather'))?qs.get('weather'):
@@ -108,7 +109,9 @@ function ticket() {
 function update() {
   const v=draft??car;
   const dressing=mode==='garage' && tab==='driver';
-  text('identityTitle',dressing?'Пилот':'Моя машина');
+  const model=marques[v.shape-8];
+  text('identityTitle',dressing?'Пилот':model??'Моя машина');
+  $('identityTitle').classList.toggle('marque',!!model&&!dressing);
   text('name',dressing?PILOTS[selectedPilot].name:v.name);text('number','№'+v.number);
   $('name').style.fontSize=v.name.length>6?'0.65em':'';
   pressed('weather',weather);pressed('goal',goal);pressed('pilots',pilot);
@@ -208,7 +211,13 @@ function bind() {
       b.title=shade;b.setAttribute('aria-label',shade);
     });
   }
-  buttons('shape',bodies,v=>chooseBody(+v));
+  buttons('shape',bodies.map((key,i)=>['Porsche','BMW','Ferrari'][i-8]??key),v=>chooseBody(+v));
+  const slots=[...$('shape').children];
+  for(const i of [8,9,10,4,5,6,7,0,1,2,3]){
+    const b=slots[i];
+    if(i>=8){b.classList.add('brandSlot');b.title=marques[i-8];b.setAttribute('aria-label',b.title)}
+    $('shape').append(b);
+  }
   $('plate').onfocus=$('plate').onblur=preview;
   $('plate').oninput=e=>{
     if(e.isComposing)return;

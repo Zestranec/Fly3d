@@ -11,7 +11,7 @@ const concept={back:[-2.339,.364,.598],nose:[2.324,.31]};
 
 export function makeCar(car) {
   const group=new T.Group(),body=new T.Group(),parts=new T.Group(),wheels=[],stops=[];
-  const paint=enamel(wrap(car));
+  const paint=enamel(wrap(car),car.shape);
   group.add(body);body.add(parts);
   let spec=concept;
   if(car.shape>=4)spec=assembleGT(car,group,parts,paint,wheels,stops,halo);
