@@ -20,6 +20,7 @@ label,.kicker{display:block;letter-spacing:1.55px;font-weight:700;font-size:11px
 small{font-size:13px;font-weight:500;color:#b8c2d2}
 #scene,.shade,#loading{position:fixed;inset:0;height:100%;width:100%;pointer-events:none}
 #scene{filter:contrast(1.034) saturate(1.028)}
+body.racing #scene{filter:none}
 .shade{background:linear-gradient(to bottom,#04071084,#080e1a05 17%,transparent 42%,transparent 61%,#030714ab 87%,#040712f0),linear-gradient(to left,#080c18bc,transparent 52%),radial-gradient(ellipse at 38% 53%,transparent 31%,#06081436 65%,#05081775)}
 header{text-shadow:0 2px 6px #000b;height:var(--head);display:flex;align-items:center;gap:11px;padding:0 var(--edge);position:relative;z-index:3}
 .brand{font-size:clamp(24px,2.12vw,36px);font-weight:900;letter-spacing:-.7px;display:flex;align-items:center;margin-right:auto}
@@ -172,10 +173,12 @@ h2{font-size:30px}
   #garage{height:31px;margin:0;font-size:12px;padding:0 11px}
   #garage i,#garage svg{width:14px;height:14px}
   .shade{background:linear-gradient(to bottom,#040914a4,transparent 21%,#060814b0 39%,#040914c7 53%)}
-  body.racing .shade{background:linear-gradient(#050816b8,transparent 38%,transparent 65%,#060915de)}
-  #live #hud{width:186px}
-  #hud .row,.timing{font-size:12px;padding:7px 10px;gap:7px}
-  #lights{top:31%}
+  body.racing .shade{background:linear-gradient(#0508167a,transparent 24%,transparent 73%,#060915a6)}
+  #live #hud{width:clamp(132px,39vw,186px)}
+  #hud .row,.timing{font-size:clamp(10px,2.95vw,12px);padding:7px;gap:4px}
+  #hud .rank{font-size:15px}
+  #hud .tag{font-size:13px}
+  #lights{top:33%}
   .telemetry{font-size:13px}
 
   #lost{flex-wrap:wrap;width:298px;justify-content:center;bottom:15%;gap:7px;padding:13px}
@@ -241,7 +244,7 @@ h2{font-size:30px}
 #marker{position:absolute;left:0;top:0;width:32px;height:18px;line-height:18px;background:var(--lime);font-weight:800;font-size:10px;color:#0a1009;text-align:center;border-radius:4px;box-shadow:0 2px 6px #0007;pointer-events:none}
 #marker::after{content:"";position:absolute;top:100%;left:11px;border:5px solid transparent;border-top-color:var(--lime)}
 #hud{z-index:1}
-@media(min-width:781px){body.racing .shade{background:linear-gradient(to bottom,#0307147d,transparent 17%,transparent 72%,#020511ba)}}
+@media(min-width:781px){body.racing .shade{background:linear-gradient(to bottom,#03071440,transparent 12%,transparent 78%,#0205119c)}}
 .pay .stack{flex-direction:column;align-items:flex-end;justify-content:center;gap:0;line-height:1.04}
 .pay .stack b{font-size:15px}
 .pay .stack span{font-size:12px}

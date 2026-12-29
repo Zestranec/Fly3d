@@ -1,3 +1,4 @@
+import {toSun} from './atmosphere.js';
 import * as T from 'three';
 import {random} from './random.js';
 import {texture} from './geometry.js';
@@ -211,12 +212,12 @@ export function woodland(world,models,lanes,ground,bank,wet,terrain){
       'normal=normalize(vNormal);');
   };
   canopy.onBeforeCompile=shader=>{
-    shader.uniforms.wet=wet;
-    shader.vertexShader='uniform float wet;\n'+shader.vertexShader.replace('#include <color_vertex>',`
+    shader.uniforms.wet=wet;shader.uniforms.sunDirection={value:toSun};
+    shader.vertexShader='uniform vec3 sunDirection;uniform float wet;\n'+shader.vertexShader.replace('#include <color_vertex>',`
       #include <color_vertex>
       vec3 N=normalize(mat3(instanceMatrix)*normal);
-      float sun=max(0.,dot(N,normalize(vec3(6.,7.2,-5.))));
-      vColor.rgb*=mix(vec3(.31,.41,.53)+vec3(1.22,1.18,.82)*sun,vec3(.58,.68,.75),wet);
+      float sun=max(0.,dot(N,sunDirection));
+      vColor.rgb*=mix(vec3(.36,.43,.65)+vec3(1.57,1.03,.54)*sun,vec3(.58,.68,.75),wet);
     `);
   };
 

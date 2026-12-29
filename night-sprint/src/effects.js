@@ -3,9 +3,10 @@ import {basic,mesh,grid} from './geometry.js';
 import {pose,track,clamp} from './physics.js';
 import {random} from './random.js';
 
-// Stateless particles use race time, including in the slow-motion replay.
+// Tyre marks and transient sparks from collisions. Spray, rain and all
+// continuous smoke are rendered separately by particles.js.
 export function effects(scene) {
-  const rand=random(3819), count=710;
+  const rand=random(3819), count=320;
   const samples=Array.from({length:count},()=>[rand(),rand(),rand(),rand()]);
   const pos=new T.BufferAttribute(new Float32Array(count*3),3);
   const rgba=new T.BufferAttribute(new Float32Array(count*4),4);
@@ -29,10 +30,6 @@ export function effects(scene) {
   });
   const points=new T.Points(g,material);
   points.frustumCulled=false;scene.add(points);
-  const rainPos=new T.BufferAttribute(new Float32Array(6*count),3);
-  const rainG=new T.BufferGeometry();rainG.setAttribute('position',rainPos);
-  const rain=new T.LineSegments(rainG,new T.LineBasicMaterial({color:0xbad3ff,opacity:.27,transparent:true,depthWrite:false}));
-  rain.frustumCulled=false;scene.add(rain);
   const skidGroup=new T.Group();scene.add(skidGroup);
   const rubber=basic(0x040411,{transparent:true,opacity:.57,depthWrite:false});
   const streaks=new T.BufferGeometry();
@@ -84,7 +81,7 @@ export function effects(scene) {
         }
       }
     },
-    update(wet,cam,t,order,plan) {
+    update(t,order,plan) {
       const live=Boolean(order);
       skidGroup.visible=live;
       trail.uniforms.time.value=t;
@@ -96,14 +93,6 @@ export function effects(scene) {
         }
         const {start,duration}=m.userData;
         m.geometry.setDrawRange(0,6*Math.floor(72*clamp((t-start)/duration)));
-      }
-      rain.visible=wet===1;
-      if(rain.visible) {
-        samples.forEach(([a,b,c,h],i)=>{
-          const x=cam.position.x+(a-.5)*32,z=cam.position.z+(b-.5)*32,y=cam.position.y-7+((c-t*1.3)%1+1)%1*14;
-          rainPos.setXYZ(2*i,x,y,z);rainPos.setXYZ(2*i+1,x-.06,y-.22-h*.26,z);
-        });
-        rainPos.needsUpdate=true;
       }
       n=0;
       const event=plan?.impact,elapsed=t-event?.at;
@@ -131,34 +120,7 @@ export function effects(scene) {
       if(live)for(const p of order) {
         const spec=plan.cars[p.i];
         const hit=event?.victim===p.i;
-        const gravel=hit && event.type==="off" && p.lane>10;
-        const smoke=hit && elapsed>.1 && elapsed<2.8 || p.dt>.3 || (spec.error && t>10 && t<11.4);
         const spark=!hit && p.dt>1.08 && p.dt<1.83 || (spec.touch>=0 && t>=8.4 && t<8.86);
-        // Emit at each rear contact patch, in world space. A curling plume
-        // stays on the previous arc after the driver has countersteered.
-        if(t>0 && (wet || smoke || p.skid>.09)){
-          const paths=history.cars[p.i].sides;
-          for(let k=0;k<156;k++){
-            const [a,b,c,h]=samples[k+163*p.i],j=k%2,side=j?1:-1;
-            const drops=k>=106,age=(a+t*(drops?3.7:2.16))%1;
-            const time=t-age/(drops?3.7:2.16);
-            if(time<0)continue;
-            const index=Math.min(time*history.hz,history.count-.001),l=Math.floor(index);
-            const q=paths[j][l],r=paths[j][l+1],f=index-l;
-            const mist=q.water*(q.speed+.38*q.skid);
-            const haze=(1-q.water)*q.speed*(smoke?.85:Math.max(0,q.skid-.13));
-            if(mist+haze<.012 || (drops && !mist))continue;
-            const carry=age*q.speed*(drops?.94:2.26);
-            const spread=side*((b-.37)*.24+age*(.13+1.68*b))+(c-.5)*age;
-            const x=q.x+(r.x-q.x)*f+q.cos*carry+q.sin*spread;
-            const z=q.z+(r.z-q.z)*f-q.sin*carry+q.cos*spread;
-            const y=q.y+(r.y-q.y)*f+.115+age*(.53+c*(.44+q.speed*.71+q.skid*.56));
-            if(gravel)puff(x,y,z,.58+age*2.1,.42,.28,.14,(1-age)*.29*q.speed);
-            else if(drops)puff(x,y-.51*age*age,z,.018+h*.042,.84,.93,1,(1-age)*mist*.84);
-            else if(mist>haze)puff(x,y+age*.21,z,.21+age*(1.26+h*.91),.57,.69,.8,(1-age)*mist*.15);
-            else puff(x,y,z,.42+age*1.83,.5,.5,.53,(1-age)*haze*.24);
-          }
-        }
         if(spark)for(let k=0;k<42;k++) {
           const [a,b,c]=samples[k+128*p.i];
           const age=(a+t*4)%1;

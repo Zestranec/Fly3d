@@ -3,7 +3,7 @@ import {basic,mesh,box,texture,batch} from './geometry.js';
 
 // The sunlit inspection bay has a separate environment. Long strips and a
 // wide skylight give the clear coat highlights that follow the bodywork.
-export function studio(renderer) {
+export function studio(renderer,hdr) {
   const scene=new T.Scene(),rig=new T.Group(),set=new T.Group();
   scene.add(rig,set);
   const x=-24,z=68.9;
@@ -24,7 +24,8 @@ export function studio(renderer) {
     }
   });
   panorama.mapping=T.EquirectangularReflectionMapping;
-  scene.environment=panorama;scene.environmentIntensity=1.13;
+  if(hdr)scene.environment=panorama;
+  scene.environmentIntensity=1.13;
   scene.background=new T.Color(0x9ca9ba);
   const steel=basic(0x273440),black=basic(0x0b1117),light=basic(0xe5f7ff);
   const panels=texture(1536,768,(c,w,h)=>{
@@ -63,7 +64,7 @@ export function studio(renderer) {
   Object.assign(sun.shadow.camera,{left:-4.8,right:4.8,top:4.8,bottom:-4.8,near:1,far:25});
   sun.shadow.camera.updateProjectionMatrix();sun.shadow.normalBias=.009;sun.shadow.bias=-.0002;
   const edge=new T.DirectionalLight(0xcce6ff,1.77);edge.position.set(-5,3,4);
-  scene.add(sun,sun.target,edge,new T.HemisphereLight(0xe1eaff,0x93929a,1.12));
+  scene.add(sun,sun.target,edge,new T.HemisphereLight(0xe1eaff,0x93929a,hdr?1.12:2.16));
   const rt=new T.WebGLRenderTarget(1,1);
   const floor=mesh(scene,new T.PlaneGeometry(42,42),new T.ShaderMaterial({
     uniforms:{mirror:{value:rt.texture},size:{value:new T.Vector2()}},

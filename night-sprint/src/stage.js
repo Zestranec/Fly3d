@@ -1,8 +1,10 @@
+import {atmosphere} from './atmosphere.js';
 import * as T from 'three';
 import {studio} from './studio.js';
 import {finishPost} from './finish.js';
 import {shutter} from './speed.js';
 import {tyres} from './tyres.js';
+import {particles} from './particles.js';
 import {effects} from './effects.js';
 import {driver} from './driver.js';
 import {makeCar} from './car.js';
@@ -15,14 +17,22 @@ export function stage(canvas,surfaces,plants) {
   const renderer=new T.WebGLRenderer({canvas,antialias:true,powerPreference:'high-performance',alpha:false});
   const scene=new T.Scene(),world=new T.Group();
   scene.add(world);
-  const bay=studio(renderer);
+  // Three also uses a half-float render target to prefilter environment maps.
+  // Keep the 8-bit path independent of those targets, even in the garage.
+  const hdr=renderer.extensions.has('EXT_color_buffer_float')||renderer.extensions.has('EXT_color_buffer_half_float');
+  const bay=studio(renderer,hdr);
   const director=new Director(), camera=director.camera;
   renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFSoftShadowMap;
-  const ground={...surfaces,wet:{value:0}};
+  const air=atmosphere(),ground={...surfaces,...air};
   const light=stadium(scene,world,ground,plants),flag=finishPost(world);
+  if(!hdr){
+    scene.environment=null;
+    scene.add(new T.HemisphereLight(0xe0e7ff,0xa0a4bc,.75));
+  }
   const reflection=new T.WebGLRenderTarget(1,1);
   const {screen,asphalt,base}=road(scene,reflection,ground);
-  const fx=effects(scene),cache=[],expose=shutter(renderer);
+  const plumes=particles(scene,air,screen);
+  const fx=effects(scene),cache=[],expose=shutter(renderer,air,light.sun,hdr);
   const low=matchMedia('(pointer:coarse)').matches;
   let motion,person,personKey,cars=[], lastSize='',quality=low?1.12:1.5;
   function fit() {
@@ -60,11 +70,13 @@ export function stage(canvas,surfaces,plants) {
     const wet=TRACKS[weather].wet;
     ground.wet.value=wet;
     const p=order?.find(p=>p.i===director.anchor)??order?.[0];
-    light(camera,wet,p,dt);flag(t,plan);
+    light.update(camera,wet,p,dt);flag(t,plan);
     if(wet>0) {
       base.visible=asphalt.visible=false;
-      world.scale.y=-1;world.position.y=(p?.y??0)*2;
-      fx.update(0,camera,t);
+      world.scale.y=-1;world.position.y=p.y*2;
+      air.mirrored.value=true;air.mirrorLevel.value=p.y;
+      scene.fog.density=.006+.004*wet;
+      fx.update(t);
       renderer.shadowMap.autoUpdate=false;
       renderer.setRenderTarget(reflection);
       camera.layers.disable(1);
@@ -72,9 +84,11 @@ export function stage(canvas,surfaces,plants) {
       camera.layers.enable(1);
       renderer.shadowMap.autoUpdate=true;
       world.scale.y=1;world.position.y=0;
+      air.mirrored.value=false;scene.fog.density=0;
       base.visible=asphalt.visible=true;
     }
-    fx.update(wet,camera,t,order,plan);
+    plumes.update(t);
+    fx.update(t,order,plan);
     renderer.setRenderTarget(null);
     expose(scene,camera,order && !close && director.mode!==9 ? order.find(p=>p.i===director.anchor) : null);
   }
@@ -109,6 +123,7 @@ export function stage(canvas,surfaces,plants) {
       cars.forEach(car=>{world.add(car.group);car.group.visible=true});
       motion=tyres(plan,cars);
       fx.prepare(plan,motion);
+      plumes.prepare(motion,cars,plan);
     },
     race(plan,order,t,dt,cut,close=false) {
       for(const p of order)cars[p.i].move(p,motion.spin(p.i,t));

@@ -1,3 +1,4 @@
+import {clouds} from './atmosphere.js';
 import * as T from 'three';
 import {LAP} from './circuit.js';
 
@@ -220,7 +221,7 @@ export function surfaceMaterial(uniforms,road=false){
       groundPosition=(modelMatrix*vec4(transformed,1.)).xyz;
       groundNormal=inverseTransformDirection(transformedNormal,viewMatrix);
       roadCoord=uv;`);
-    shader.fragmentShader=varyings+projection+(road?roadUniforms:'')+shader.fragmentShader
+    shader.fragmentShader=varyings+clouds+projection+(road?roadUniforms:'')+shader.fragmentShader
       .replace('#include <map_fragment>',`
         vec3 up=normalize(groundNormal);
         if(up.y<0.)up=-up;
@@ -232,7 +233,9 @@ export function surfaceMaterial(uniforms,road=false){
         normal=normalize(mat3(viewMatrix)*(up+surface.slope));`)
       .replace('#include <lights_fragment_begin>',T.ShaderChunk.lights_fragment_begin.replace(
         'directionalLightShadow.shadowIntensity',
-        'directionalLightShadow.shadowIntensity * groundShadowFade(vDirectionalShadowCoord[ i ])'))
+        'directionalLightShadow.shadowIntensity * groundShadowFade(vDirectionalShadowCoord[ i ])').replace(
+        'getDirectionalLightInfo( directionalLight, directLight );',
+        'getDirectionalLightInfo( directionalLight, directLight ); directLight.color*=.54+.46*cloudSun(groundPosition,wet);'))
       .replace('#include <opaque_fragment>',(road?reflection:'')+'\n#include <opaque_fragment>');
   };
   return mat;

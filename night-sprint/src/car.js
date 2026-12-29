@@ -54,7 +54,9 @@ export function makeCar(car) {
     basic(0x02030a,{map:soft,transparent:true,opacity:.99,depthWrite:false}),0,.016,0);
   shadow.rotation.x=-Math.PI/2;
   const rear=wheels.find(w=>!w.front).holder.position;
-  return {group,body,rear,move(p,spin=0) {
+  const front=wheels.find(w=>w.front).holder.position;
+  const chassis=new T.Vector4(rear.x,Math.abs(rear.z),car.shape,front.x);
+  return {group,body,rear,chassis,move(p,spin=0) {
     damage(Boolean(p.dnf));
     group.position.set(p.x,p.y??0,p.z);
     group.rotation.set(0,p.roadYaw??p.yaw,p.slope??0,'YZX');

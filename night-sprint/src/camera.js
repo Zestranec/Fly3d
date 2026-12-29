@@ -166,7 +166,10 @@ export class Director {
       roll+=.135*kick*Math.sin(d*42);
     }
     camera.clearViewOffset();camera.aspect=aspect;
-    camera.lookAt(target);camera.rotateZ(roll);
+    camera.lookAt(target);
+    // Keep a strip of sky above the starting lights and in forward views.
+    const skyRoom=(aspect<1?.022:.078)*(1-ease(3.2,6.7,t)*.45)*(1-ease(14.5,17.4,t));
+    camera.rotateX(skyRoom);camera.rotateZ(roll);
     camera.fov=fov;camera.updateProjectionMatrix();
   }
 }
