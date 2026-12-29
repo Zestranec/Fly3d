@@ -2,6 +2,7 @@ import {atmosphere} from './atmosphere.js';
 import * as T from 'three';
 import {studio} from './studio.js';
 import {finishPost} from './finish.js';
+import {rainGlass} from './lens.js';
 import {shutter} from './speed.js';
 import {tyres} from './tyres.js';
 import {particles} from './particles.js';
@@ -31,7 +32,7 @@ export function stage(canvas,surfaces,plants) {
   }
   const reflection=new T.WebGLRenderTarget(1,1);
   const {screen,asphalt,base}=road(scene,reflection,ground);
-  const plumes=particles(scene,air,screen);
+  const plumes=particles(scene,air,screen),glass=rainGlass(renderer);
   const fx=effects(scene),cache=[],expose=shutter(renderer,air,light.sun,hdr);
   const low=matchMedia('(pointer:coarse)').matches;
   let motion,person,personKey,cars=[], lastSize='',quality=low?1.12:1.5;
@@ -89,8 +90,9 @@ export function stage(canvas,surfaces,plants) {
     }
     plumes.update(t);
     fx.update(t,order,plan);
+    const film=!close&&director.anchor===plan.config.pilot?glass.render(t,screen):null;
     renderer.setRenderTarget(null);
-    expose(scene,camera,order && !close && director.mode!==9 ? order.find(p=>p.i===director.anchor) : null);
+    expose(scene,camera,!close&&director.mode!==9?p:null,film);
   }
   return {
     preview(car,weather,rect,angle,pilot,kit,focus,plate,tuning,zoom) {
@@ -122,6 +124,7 @@ export function stage(canvas,surfaces,plants) {
       cars=spec.map((c,i)=>model((i+3-plan.config.pilot)%3,c));
       cars.forEach(car=>{world.add(car.group);car.group.visible=true});
       motion=tyres(plan,cars);
+      glass.prepare(motion,plan.config,innerWidth/innerHeight);
       fx.prepare(plan,motion);
       plumes.prepare(motion,cars,plan);
     },

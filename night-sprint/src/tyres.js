@@ -16,10 +16,12 @@ export function tyres(plan,vehicles){
   const cars=plan.cars.map(car=>{
     const rear=vehicles?.[car.i].rear??{x:-1.42,z:.84};
     const distance=[0],sides=[[],[]];
+    const trace=wet===1?new Float32Array(3*(count+1)):null;
     const start=car.i*4*stride;
     let last=0,gravel=1e4;
     for(let i=0;i<=count;i++){
       const p=pose(plan,car,i/hz),delta=excessSpeed(p)*p.scale;
+      if(trace)trace.set([p.s,p.lane,p.speed],3*i);
       if(p.lane>10)gravel=Math.min(gravel,i/hz);
       if(i)distance.push(distance[i-1]+(last+delta)*.5/hz);
       last=delta;
@@ -46,7 +48,7 @@ export function tyres(plan,vehicles){
       const k=start+i*4,a=i?k-4:k,b=i<count?k+4:k;
       for(let j=0;j<3;j++)path[k+2*stride+j]=(path[b+j]-path[a+j])*hz*4/(b-a);
     }
-    return {distance,sides,gravel};
+    return {distance,sides,gravel,trace};
   });
   return {cars,hz,count,path,spin(id,t){
     const s=cars[id].distance,k=clamp(t*hz,0,count),i=Math.min(count-1,Math.floor(k));

@@ -2,7 +2,7 @@ import {toSun} from './atmosphere.js';
 import * as T from 'three';
 import {random} from './random.js';
 import {texture} from './geometry.js';
-import {LAP,track,runoff} from './physics.js';
+import {LAP,track,runoff,ease} from './physics.js';
 import {unpack} from './unpack.js';
 import {flora} from './vegetation-data.js';
 
@@ -206,10 +206,18 @@ export function woodland(world,models,lanes,ground,bank,wet,terrain){
   const canopy=new T.MeshBasicMaterial({map:foliageMap(),vertexColors:true,side:T.DoubleSide,alphaTest:.32});
   const blades=new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide});
   const brush=new T.MeshLambertMaterial({map:canopy.map,vertexColors:true,side:T.DoubleSide,alphaTest:.32});
-  // Both sides of the thin leaves face the sky for diffuse light.
+  // Complementary coverage masks crossfade the two bush meshes without
+  // moving their roots or changing the height of a single leaf.
   for(const mat of [blades,brush])mat.onBeforeCompile=shader=>{
-    shader.fragmentShader=shader.fragmentShader.replace('#include <normal_fragment_maps>',
-      'normal=normalize(vNormal);');
+    shader.vertexShader='attribute float coverage; varying float keep;\n'+shader.vertexShader
+      .replace('#include <begin_vertex>','#include <begin_vertex>\nkeep=coverage;');
+    shader.fragmentShader='varying float keep;\n'+shader.fragmentShader
+      .replace('#include <normal_fragment_maps>','normal=normalize(vNormal);')
+      .replace('#include <alphatest_fragment>',`
+        #include <alphatest_fragment>
+        float threshold=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));
+        if(keep<0.?threshold<1.+keep:threshold>=keep)discard;
+      `);
   };
   canopy.onBeforeCompile=shader=>{
     shader.uniforms.wet=wet;shader.uniforms.sunDirection={value:toSun};
@@ -224,6 +232,8 @@ export function woodland(world,models,lanes,ground,bank,wet,terrain){
   const batches=[];
   function group(id,lod,geo,mat,capacity){
     const m=new T.InstancedMesh(geo,mat,capacity);
+    if(id>=4)geo.setAttribute('coverage',new T.InstancedBufferAttribute(new Float32Array(capacity),1)
+      .setUsage(T.DynamicDrawUsage));
     m.instanceMatrix.setUsage(T.DynamicDrawUsage);
     m.setColorAt(0,tint);m.instanceColor.setUsage(T.DynamicDrawUsage);
     m.count=0;m.frustumCulled=false;
@@ -236,11 +246,10 @@ export function woodland(world,models,lanes,ground,bank,wet,terrain){
   group(6,0,tufts(r),blades,grass.length);
 
   const vp=new T.Matrix4(),frustum=new T.Frustum(),sphere=new T.Sphere();
-  function submit(item,lod,scale=1){
+  function submit(item,lod,coverage=1){
     const batch=batches[item.id*3+lod],i=batch.count++;
     batch.setMatrixAt(i,item.matrix);batch.setColorAt(i,item.tint);
-    // Sink the small foliage into the ground gradually at its draw limit.
-    if(scale<1)batch.instanceMatrix.array[i*16+5]*=scale;
+    if(item.id>=4)batch.geometry.attributes.coverage.setX(i,coverage);
   }
   function visible(item){
     sphere.center.copy(item.center);sphere.radius=item.radius;
@@ -249,7 +258,7 @@ export function woodland(world,models,lanes,ground,bank,wet,terrain){
   const all=batches.filter(Boolean);
   const budget=foliageBudget(coarse);
   return (camera,focus,dt)=>{
-    const scale=budget(dt),brushRange=(67*scale)**2,grassRange=(31*scale)**2;
+    const scale=budget(dt),detail=17+15*scale,grassRange=(20+16*scale)**2;
     const close=(39*scale)**2,mid=(80*scale)**2;
     camera.updateMatrixWorld();
     frustum.setFromProjectionMatrix(vp.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
@@ -264,17 +273,23 @@ export function woodland(world,models,lanes,ground,bank,wet,terrain){
     }
     for(const item of shrubs){
       const d=camera.position.distanceToSquared(item.center);
-      if(d<brushRange&&visible(item))submit(item,d<(24*scale)**2?0:1,(brushRange-d)/(brushRange*.38));
+      if(d>215**2||!visible(item))continue;
+      // The low-poly silhouette survives all the way into atmospheric haze,
+      // even when an overloaded device reduces its near-field detail.
+      const far=ease((detail-7)**2,(detail+7)**2,d);
+      if(far<1)submit(item,0,1-far);
+      if(far>0)submit(item,1,-far*(1-ease(159**2,215**2,d)));
     }
     blades.color.setScalar(1-.39*wet.value);
     for(const item of grass){
       const d=camera.position.distanceToSquared(item.center);
-      if(d<grassRange&&visible(item))submit(item,0,(grassRange-d)/(grassRange*.55));
+      if(d<grassRange&&visible(item))submit(item,0,1-ease(.3*grassRange,grassRange,d));
     }
     for(const m of all){
       m.visible=!!m.count;
       if(!m.visible)continue;
-      for(const attr of [m.instanceMatrix,m.instanceColor]){
+      for(const attr of [m.instanceMatrix,m.instanceColor,m.geometry.attributes.coverage]){
+        if(!attr)continue;
         attr.clearUpdateRanges();attr.addUpdateRange(0,m.count*attr.itemSize);
         attr.needsUpdate=true;
       }

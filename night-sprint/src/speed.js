@@ -1,5 +1,6 @@
 import * as T from 'three';
 import {clamp} from './physics.js';
+import {lensRefraction} from './lens.js';
 import {clouds} from './atmosphere.js';
 
 const vertexShader=/* glsl */`
@@ -94,6 +95,7 @@ const finish=clouds+viewRay+/* glsl */`
   #include <tonemapping_pars_fragment>
   uniform sampler2D frame,shafts,bloom;
   uniform vec2 flow;
+  ${lensRefraction}
   // Respect depth discontinuities at cars, trees and railings when
   // reconstructing the lower resolution light buffer.
   vec2 atmosphereAt(float dist){
@@ -136,6 +138,7 @@ const finish=clouds+viewRay+/* glsl */`
     vec3 rays=vec3(1.,.59,.248)*fog.y*(.36+.64*fraction)*(.095+2.25*sun)*(1.-.94*wet);
     c+=rays*(1.-.21*sky);
     c+=texture2D(bloom,v).rgb*.186;
+    if(onGlass)c=refractScene(c,v);
     float luma=dot(c,vec3(.2126,.7152,.0722));
     float warmth=smoothstep(.09,.83,luma);
     c*=mix(vec3(.94,.987,1.092),vec3(1.055,1.005,.92),warmth);
@@ -170,13 +173,14 @@ export function shutter(renderer,air,sun,hdr){
   const across=pass(blur,{source:{value:glow.texture},stepUV:{value:new T.Vector2()}});
   const down=pass(blur,{source:{value:temp.texture},stepUV:{value:new T.Vector2()}});
   const lens=pass(finish,{...world,frame,flow:{value:flow},shafts:{value:volume.texture},
-    bloom:{value:glow.texture},toneMappingExposure:{value:.845}});
+    film:{value:null},onGlass:{value:false},bloom:{value:glow.texture},toneMappingExposure:{value:.845}});
   const post=new T.Scene(),eye=new T.OrthographicCamera(-1,1,1,-1,0,1);
   const quad=new T.Mesh(new T.PlaneGeometry(2,2),lens);post.add(quad);
   function draw(material,out){
     quad.material=material;renderer.setRenderTarget(out);renderer.render(post,eye);
   }
-  return (scene,camera,car)=>{
+  return (scene,camera,car,film)=>{
+    lens.uniforms.onGlass.value=Boolean(film);lens.uniforms.film.value=film;
     renderer.getDrawingBufferSize(size);
     target.setSize(size.x,size.y);
     const divisor=coarse?4:3;
