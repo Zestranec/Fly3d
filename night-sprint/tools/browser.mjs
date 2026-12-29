@@ -59,7 +59,9 @@ for(const [name,engine,settings] of tests) {
       .map(id=>[id,1024,1024,offline?'data:':new URL(root).protocol]));
     if(!offline&&name==='desktop'){
       const {lods,slower,recovered}=await page.evaluate(async()=>{
-        const {loadVegetation,foliageBudget}=await import('./src/vegetation.js');
+        const {loadVegetation,foliageBudget,woodland}=await import('./src/vegetation.js');
+        const {Group,PerspectiveCamera,Vector3}=await import('three');
+        const {track,LAP}=await import('./src/circuit.js');
         const models=await loadVegetation(),lods=[];
         for(const {id,m,g} of models){
           g.computeBoundingBox();
@@ -67,8 +69,32 @@ for(const [name,engine,settings] of tests) {
           if(!(Math.min(v.x,v.y,v.z)>.1&&Math.max(v.x,v.y,v.z)<3))throw Error('Invalid plant '+id);
           if(!g.index.array.every(i=>i<g.attributes.position.count))throw Error('Invalid plant index');
           (lods[id]??=[])[m]=g.index.count/3;
-          g.dispose();
         }
+        // Approach the same bushes at two frame rates. Check both models
+        // in the overlap region, including the previous 67 m draw limit.
+        const world=new Group(),camera=new PerspectiveCamera(65,1.8,.1,500);
+        const lanes=Array.from({length:LAP/2},(_,i)=>track(i*2));
+        const update=woodland(world,models,lanes,()=>0,()=>0,{value:0},[]);
+        const brush=world.children.filter(m=>models.some(b=>b.id>=4&&b.g===m.geometry));
+        const heights=new Map();
+        let overlap=false,far=false;
+        for(let i=0;i<180;i++){
+          const eye=track(30+i*.55),aim=track(50+i*.55);
+          camera.position.set(eye.x,3,eye.z);
+          camera.lookAt(aim.x,1,aim.z);
+          update(camera,new Vector3(aim.x,0,aim.z),i<130?1/30:1/60);
+          for(const mesh of brush)for(let k=0;k<mesh.count;k++){
+            const m=mesh.instanceMatrix.array,j=k*16;
+            const key=[m[j+12],m[j+14]].join('/');
+            if(heights.has(key)&&heights.get(key)!==m[j+5])throw Error('Shrub height changed');
+            heights.set(key,m[j+5]);
+            const fade=mesh.geometry.attributes.coverage.getX(k);
+            if(fade>0&&fade<1)overlap=true;
+            if(Math.hypot(m[j+12]-eye.x,m[j+14]-eye.z)>90)far=true;
+          }
+        }
+        if(!overlap||!far)throw Error('Missing shrub transition or distant silhouette');
+        for(const m of world.children){m.geometry.dispose();m.material.dispose();m.dispose()}
         const step=foliageBudget(false);
         for(let i=0;i<200;i++)step(1/30);
         const slower=step(1);
@@ -246,6 +272,12 @@ for(const [name,engine,settings] of tests) {
       await page.evaluate(()=>{
         const gl=document.getElementById('scene').getContext('webgl2');
         const draw=gl.drawArrays.bind(gl);
+        const instances=gl.drawElementsInstanced.bind(gl);
+        window.filmDraws=0;
+        gl.drawElementsInstanced=(...args)=>{
+          if(args[1]===6&&args[4]===120)window.filmDraws++;
+          instances(...args);
+        };
         window.pointBatches=[];
         gl.drawArrays=(mode,start,count)=>{
           if(mode===gl.POINTS)window.pointBatches.push(count);
@@ -276,6 +308,14 @@ for(const [name,engine,settings] of tests) {
       assert.equal(result.points.filter(n=>n===9360).length,weather==='dry'?0:1);
       assert.equal(result.points.filter(n=>n===576).length,1);
       await shot(weather+'-light');
+      const glass=await page.evaluate(()=>{
+        const start=window.filmDraws;
+        window.advance(sprint.current.zero+7130);
+        const following=window.filmDraws-start;
+        window.advance(sprint.current.zero+10200);
+        return [start,following,window.filmDraws-start-following];
+      });
+      assert.deepEqual(glass,[0,weather==='rain'?1:0,0]);
     }
     assert.deepEqual(errors,[]);
     console.log(name,'passed');

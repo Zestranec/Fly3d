@@ -3,9 +3,10 @@ import assert from 'node:assert/strict';
 import {pathToFileURL} from 'node:url';
 import {resolve} from 'node:path';
 const {chromium,devices}=await import(process.env.PLAYWRIGHT_MODULE||'playwright');
-const file=process.argv.slice(2).find(arg=>arg!=='--mobile');
+const file=process.argv.slice(2).find(arg=>!arg.startsWith('--'));
 const source=pathToFileURL(resolve(file||'night-sprint/dist/Apex-Sprint.html'));
 const mobile=process.argv.includes('--mobile');
+const spray=process.argv.includes('--spray');
 const browser=await chromium.launch({channel:'chrome'});
 try{
   const page=await browser.newPage({...mobile?devices['Pixel 7']:{viewport:{width:1366,height:768}},deviceScaleFactor:1});
@@ -13,8 +14,9 @@ try{
   const errors=[];
   page.on('pageerror',err=>errors.push(err.message));
   page.on('console',m=>{if(m.type()==='error')errors.push(m.text().slice(0,320))});
-  for(const weather of ['dry','rain']){
-    await page.goto(source.href+'?debug&seed=204&pilot=0&weather='+weather);
+  for(const weather of (spray?['rain']:['dry','rain'])){
+    const config=spray?'seed=54&pilot=2':'seed=204&pilot=0';
+    await page.goto(source.href+'?debug&'+config+'&weather='+weather);
     await page.locator('#loading').waitFor({state:'hidden'});
     const stats=await page.evaluate(async()=>{
       const frame=()=>new Promise(requestAnimationFrame);
