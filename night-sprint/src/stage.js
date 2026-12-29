@@ -57,11 +57,16 @@ export function stage(canvas,surfaces,plants) {
     }
     return [1,.86,.75][level];
   }
-  function fit(multiplier=1) {
-    const tag=innerWidth+' '+innerHeight+' '+multiplier+' '+devicePixelRatio;
+  function fit(multiplier=1,detail=false) {
+    const tag=innerWidth+' '+innerHeight+' '+multiplier+' '+devicePixelRatio+' '+detail;
     if(lastSize===tag)return;
     lastSize=tag;
-    const scale=multiplier*Math.min(quality,devicePixelRatio,Math.sqrt(2350000/(innerWidth*innerHeight)));
+    // Supersample badges, wing stays and tiny drops when inspecting a car.
+    // Keep the live race's resolution budget and frame timing independent.
+    const area=innerWidth*innerHeight,cap=Math.sqrt(2350000/area);
+    const live=Math.min(quality,devicePixelRatio,cap);
+    const still=Math.min(low?2:1.75,Math.sqrt((low?1120000:2350000)/area));
+    const scale=detail?Math.max(live,still):multiplier*live;
     renderer.setPixelRatio(scale);
     renderer.setSize(innerWidth,innerHeight,false);
     reflection.setSize(Math.ceil(innerWidth*.51*multiplier),Math.ceil(innerHeight*.51*multiplier));
@@ -72,7 +77,7 @@ export function stage(canvas,surfaces,plants) {
     const resources=new Set();
     group.traverse(m=>{
       if(m.isMesh)resources.add(m.geometry);
-      if(m.material?.map?.image?.width>=256 && !m.material.userData.shared)resources.add(m.material.map);
+      if(m.material?.map?.image?.width>=256&&!m.material.userData.shared&&!m.material.userData.sharedMap)resources.add(m.material.map);
       if(m.material && !m.material.userData.shared)resources.add(m.material);
     });
     resources.forEach(item=>item.dispose());
@@ -88,7 +93,8 @@ export function stage(canvas,surfaces,plants) {
     return item;
   }
   function render(weather,t=0,order,plan,close,dt,filmShot) {
-    fit(filmShot?.still?1:resolution(dt));
+    if(filmShot?.still)fit(1,true);
+    else fit(resolution(dt));
     const wet=TRACKS[weather].wet;
     ground.wet.value=wet;
     evaporation.value=waterLoss(wet);
@@ -157,7 +163,7 @@ export function stage(canvas,surfaces,plants) {
         director.hero(rect,angle+.52,tuning);
         camera.position.x-=24; camera.position.z-=1.1;
       }
-      fit();bay.render(camera);
+      fit(1,true);bay.render(camera);
     },
     prepare(plan,kits) {
       seconds=frames=headroom=level=0;

@@ -1,3 +1,4 @@
+import {reflections} from './lightmaps.js';
 import * as T from 'three';
 import {basic,mesh,box,texture,batch,metal} from './geometry.js';
 
@@ -66,24 +67,8 @@ export function studio(renderer,hdr) {
   scene.add(rig,set);
   const x=-24,z=68.9;
   set.position.set(x,0,z);
-  const panorama=texture(2048,1024,(c,w,h)=>{
-    const g=c.createLinearGradient(0,0,0,h);
-    for(const [a,b] of [[0,'#e3efff'],[.16,'#364452'],[.27,'#131b2b'],[.34,'#1b2431'],[.43,'#09101a'],[.46,'#e3f2ff'],[.51,'#212530'],[.54,'#111722'],[.68,'#55585e'],[1,'#737477']])g.addColorStop(a,b);
-    c.fillStyle=g;c.fillRect(0,0,w,h);
-    for(let i=0;i<8;i++){
-      const a=i*256;
-      c.fillStyle='#f9fbff';c.fillRect(a,212,212,47);c.fillRect(a,274,212,6);
-      c.fillRect(a,365,196,9);c.fillRect(a,532,220,4);
-      c.fillStyle='#05090e';c.fillRect(a+219,305,23,196);c.fillRect(a+243,383,7,117);
-    }
-    for(const a of [104,975,1560]){
-      c.fillStyle='#fafcff';c.fillRect(a,335,168,139);
-      c.fillStyle='#181e22';c.fillRect(a+77,320,10,184);
-    }
-  });
-  panorama.mapping=T.EquirectangularReflectionMapping;
-  if(hdr)scene.environment=panorama;
-  scene.environmentIntensity=1.13;
+  if(hdr)scene.environment=reflections.studio;
+  scene.environmentIntensity=.68;scene.environmentRotation.y=1.89;
   scene.background=new T.Color(0x9ca9ba);
   const steel=basic(0x273440),black=basic(0x0b1117),light=basic(0xe5f7ff);
   const panelsMat=pitWall(),lime=basic(0xc5f935),rubber=metal(0x15191f,.6,.03);

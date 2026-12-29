@@ -129,6 +129,8 @@ for(const [name,engine,settings] of tests) {
       let bytes=0;
       for await(const chunk of await file.createReadStream())bytes+=chunk.length;
       assert.ok(bytes>50000,'empty frame');
+      const pixels=await page.locator('#scene').evaluate(c=>c.width*c.height);
+      assert.ok(pixels>2e6 && pixels<=2350000,'photo resolution outside budget');
     }
     await click('#exitFilm');await visible('#setup');
     assert.equal(await page.textContent('#balance'),balance);
@@ -140,6 +142,16 @@ for(const [name,engine,settings] of tests) {
     await click('#garage');
     const body=i=>click('#shape button[value="'+i+'"]');
     const value=id=>page.getAttribute('#'+id+' [aria-pressed=true]','value');
+    assert.equal(await page.locator('#shape button').count(),8);
+    assert.equal(await value('shape'),'7');
+    for(let i=4;i<8;i++){
+      await body(i);await page.waitForTimeout(140);
+      await shot(['s8','xr','lmp','gt3'][i-4]);
+      await page.fill('#plate','ГТ '+i);
+      await click('#rims button[value="'+(i%3)+'"]');
+      await click('#scheme button[value="'+(1+i%3)+'"]');
+      if(i%2)await click('#wing');
+    }
     for(let i=0;i<3;i++){
       await body(i);await page.waitForTimeout(120);
       await shot(['v12','rs','lm'][i]);
@@ -153,7 +165,7 @@ for(const [name,engine,settings] of tests) {
       if(i===2)await click('#stripe');
     }
     await body(3);await page.fill('#carName','Вихрь');await page.fill('#carNo','33');
-    await click('#shape button:last-child');await click('#scheme button:last-child');
+    await click('#scheme button:last-child');
     await click('#accent button:nth-child(4)');await click('#rims button:last-child');await page.fill('#plate','НЕ ДОГОНИШЬ😜');
     await page.waitForTimeout(140);await shot('plate');
     await click('#paints button:nth-child(3)');await click('#wing');await click('#save');await visible('#selection');
@@ -161,6 +173,13 @@ for(const [name,engine,settings] of tests) {
     assert.equal(await page.textContent('#name'),'Вихрь');
     assert.equal(await page.textContent('#number'),'№33');
     await click('#garage');
+    for(let i=4;i<8;i++){
+      await body(i);
+      assert.equal(await page.inputValue('#plate'),'ГТ '+i);
+      assert.equal(await value('rims'),String(i%3));
+      assert.equal(await value('scheme'),String(1+i%3));
+      assert.equal(await page.isChecked('#wing'),i%2===0);
+    }
     for(let i=0;i<3;i++){
       await body(i);
       assert.equal(await page.inputValue('#plate'),'ТЕСТ '+i);
@@ -335,7 +354,7 @@ for(const [name,engine,settings] of tests) {
       console.log(weather,result);
       assert.equal(result.glError,0);
       assert.ok(result.white<.01&&result.dark<.02);
-      assert.equal(result.points.filter(n=>n===9360).length,weather==='dry'?0:1);
+      assert.equal(result.points.filter(n=>n===36000).length,weather==='dry'?0:1);
       assert.equal(result.points.filter(n=>n===576).length,1);
       await shot(weather+'-light');
       const glass=await page.evaluate(()=>{

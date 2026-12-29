@@ -52,7 +52,9 @@ export function seatedDriver(kit,{shape,number}){
   const group=new T.Group(),suit=new T.Group();
   // Head, shoulder and steering positions in each model's local frame.
   const [x,y,z,reach]=[[-.3,1.008,-.36,.52],[-.32,1.013,-.356,.51],
-    [-.15,.909,-.345,.49],[-.235,.977,-.378,.498]][shape];
+    [-.15,.909,-.345,.49],[-.235,.977,-.378,.498],
+    [-.135,.972,-.33,.54],[-.195,.91,-.334,.49],
+    [-.192,.917,-.321,.5],[-.27,.894,-.328,.5]][shape];
   const fabric=metal(fabrics[kit.suit],.76,.04),trim=metal(fabrics[kit.trim],.58,.1);
   const leather=metal(0x161b23,.8,.02);
   group.position.set(x,y,z);group.add(suit);

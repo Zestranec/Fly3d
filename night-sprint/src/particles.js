@@ -56,12 +56,15 @@ const sprayVertex=shared+/* glsl */`
     gl_Position=vec4(2.,2.,2.,1.);gl_PointSize=1.;
     int id=gl_VertexID,driver=id%3;
     int group=(id/6)%20;
-    bool nose=group<4,side=group>=4&&group<8,mist=group==3||group==7||group>=16;
+    bool nose=group<4,side=group>=4&&group<8;
+    // Keep a sparse scattering volume. The additional samples are tiny
+    // droplets, not thousands of overlapping translucent smoke cards.
+    bool mist=id<9360&&(group==3||group==7||group>=16);
     float signZ=(id/3)%2==0?-1.:1.;
     vec4 r=noise4(uint(id));
     // The lightest droplets remain airborne in the wake long after the
     // heavy stream has fallen back on the road.
-    float fine=mist?.64+.36*r.y:r.y;
+    float fine=mist?.64+.36*r.y:1.-pow(1.-r.y,1.63);
     float life=mix(.29,.83,fine)*(nose||side?.68:1.)*(.82+.36*r.w);
     float phase=time/life+r.x;
     float age=fract(phase)*life,birth=time-age;
@@ -85,6 +88,12 @@ const sprayVertex=shared+/* glsl */`
     float lift=nose||side?.9+2.14*a.z:1.45+a.z*3.65+fine*3.1;
     outward+=splash*(nose||side?3.+6.*a.y:1.2+5.4*a.y);
     lift+=splash*(nose||side?3.1+5.*a.z:2.2+3.4*a.z);
+    // The thin fans break up into ridges as each tyre crosses standing
+    // water. Neighbouring droplets share the same pulse at emission.
+    float ridge=sin(46.*birth+signZ*2.+float(driver)*4.7);
+    float sheet=splash*float(!mist)*(.5+.5*ridge);
+    lift=mix(lift,1.4+outward*.37+1.6*ridge+.85*a.z,sheet*.53);
+    outward*=1.+.13*ridge;
     vec3 velocity=car.velocity*(nose?.92+.16*r.z:side?.59:(mist?.47:.14)+.37*a.z);
     velocity+=car.right*signZ*outward*(.42+.58*power);
     velocity+=car.up*lift*(.41+.59*power);
@@ -93,6 +102,11 @@ const sprayVertex=shared+/* glsl */`
     float drag=mix(1.05,5.7,fine)*(1.-.22*splash);
     vec3 force=vec3(.54*drag,-9.81,-.19*drag);
     vec3 shift=flight(velocity,force,drag,age);
+    // Vortices detach at the shoulders of the rear tyres. Finer droplets
+    // drift sideways in the wake while heavy beads follow a short arc.
+    float swirl=age*13.+birth*7.4+signZ+1.4*a.x;
+    float eddy=fine*smoothstep(.03,.46,age)*(.16+.27*power);
+    shift+=eddy*(car.up*cos(swirl)+car.right*signZ*sin(swirl));
     float above=dot(shift,car.up)+.08;
     if(above<0.)return;
     vec3 world=origin+shift;
@@ -107,20 +121,25 @@ const sprayVertex=shared+/* glsl */`
     vec3 lit=base*(.71+.28*splash)+vec3(3.42,1.54,.41)*sun*(.45+a.y);
     float px=.5*screen.y*projectionMatrix[1][1]/depth;
     if(mist){
-      gl_PointSize=clamp(px*(.208+age*(2.28+r.z)+splash*.16),2.,178.);
-      float cloud=(nose||side?.092:.109)*(.17+.83*power)*(1.+.20*splash);
-      tint=vec4(lit*vec3(.69,.78,.9),fade*amount*cloud*(1.-smoothstep(.17,.61,age)));
-      streak=vec3(a.xy,0.);
+      gl_PointSize=clamp(px*(.133+age*(1.93+r.z)+splash*.12),2.,146.);
+      float cloud=(nose||side?.087:.125)*(.16+.84*power)*(1.+.22*splash);
+      tint=vec4(lit*vec3(.69,.78,.9),fade*amount*cloud*(1.-smoothstep(.24,.74,age)));
+      streak=vec3(a.xy+age*vec2(.07,-.12),0.);
     }else{
       // Align short highlights with the projected instantaneous velocity.
       vec3 speed=force/drag+(velocity-force/drag)*exp(-age*drag);
       vec3 dir=mat3(viewMatrix)*speed;
       vec2 axis=dir.xy+view.xy*(dir.z/depth);
-      float diameter=px*mix(.017,.005,fine)*(1.+.94*splash);
-      float len=clamp(diameter+px*length(axis)*(.0032+.0031*splash),1.44,18.);
+      // Subpixel beads use fractional coverage instead of growing into
+      // white discs. A short shutter catches the glint, not the entire arc.
+      float diameter=px*mix(.0058,.00069,fine)*(1.+.49*splash);
+      float width=clamp(diameter,1.05,2.4);
+      float len=clamp(width+px*length(axis)*(.00083+.00044*splash),1.42,6.6);
       gl_PointSize=len;
-      streak=vec3(normalize(axis+vec2(.0001)),len/max(1.06,diameter));
-      tint=vec4(lit*(.84+.86*a.z),fade*sqrt(amount)*(.19+.42*r.z*r.z)*min(1.,diameter+.28));
+      streak=vec3(normalize(axis+vec2(.0001)),len/width);
+      float glint=pow(r.z,12.)*(.46+.82*sun);
+      float opacity=fade*sqrt(amount)*(.26+.41*r.z+.22*glint)*min(1.,.32+.81*diameter);
+      tint=vec4(lit*(.89+.65*a.z+glint),opacity);
     }
   }`;
 const sprayFragment=/* glsl */`
@@ -133,11 +152,12 @@ const sprayFragment=/* glsl */`
     if(streak.z==0.){
       // Low contrast turbulence in the suspended water, with a soft edge.
       float field=texture2D(cloudField,streak.xy+q*.14).r;
+      field+=.38*(texture2D(cloudField,streak.yx+q*.39).r-.5);
       mask=max(0.,1.-dot(q,q));
       mask*=mask*mask*smoothstep(.15,.83,field)*1.8;
     }else{
       float u=dot(streak.xy,q),v=dot(vec2(-streak.y,streak.x),q);
-      mask=max(0.,1.-u*u-v*v*streak.z*streak.z);
+      mask=smoothstep(0.,.72,1.-u*u-v*v*streak.z*streak.z);
     }
     gl_FragColor=vec4(tint.rgb,tint.a*mask);
     #include <colorspace_fragment>
@@ -197,7 +217,7 @@ export function particles(scene,air,screen){
     mesh.frustumCulled=false;scene.add(mesh);
     return mesh;
   }
-  const spray=batch(9360,sprayVertex,sprayFragment,T.Points);
+  const spray=batch(matchMedia('(pointer:coarse)').matches?20160:36000,sprayVertex,sprayFragment,T.Points);
   const scrub=batch(324,scrubVertex,sprayFragment,T.Points);
   const rain=batch(1420,rainVertex,`
     void main(){

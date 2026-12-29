@@ -23,11 +23,16 @@ try{
       await frame();await frame();
       const start=performance.now();
       document.getElementById('free').click();
-      const first=await frame(),times=[first];
-      while(document.getElementById('result').hidden && times.at(-1)-start<25000)times.push(await frame());
+      const first=await frame(),times=[first],sizes={};
+      const scene=document.getElementById('scene');
+      while(document.getElementById('result').hidden && times.at(-1)-start<25000){
+        times.push(await frame());
+        const key=scene.width+'x'+scene.height;
+        sizes[key]=(sizes[key]||0)+1;
+      }
       const dt=times.slice(1).map((t,i)=>t-times[i]).sort((a,b)=>a-b);
       return {
-        loadMs:Math.round(start),firstMs:Math.round(first-start),frames:dt.length,
+        sizes,loadMs:Math.round(start),firstMs:Math.round(first-start),frames:dt.length,
         fps:+(1000*dt.length/(times.at(-1)-first)).toFixed(2),
         p95ms:+dt[Math.floor(dt.length*.95)].toFixed(2),over25ms:dt.filter(x=>x>25).length
       };

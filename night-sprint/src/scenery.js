@@ -1,9 +1,9 @@
+import {reflections} from './lightmaps.js';
 import {skyFragment} from './atmosphere.js';
 import * as T from 'three';
 import {woodland} from './vegetation.js';
-import {mesh,grid,texture} from './geometry.js';
+import {mesh,grid} from './geometry.js';
 import {LAP,track,runoff} from './physics.js';
-import {random} from './random.js';
 
 // Daylight sky, billowing clouds at two scales and successive, hazy ridges.
 // Sampled on a direction vector so it also lines up in the road reflections.
@@ -16,25 +16,7 @@ export function daylight(scene,air) {
   }));
   sky.renderOrder=4;
   scene.add(sky);
-  // A low-cost studio of sky, forest, verge and asphalt for the clear coat.
-  const env=texture(2048,1024,(ctx,w,h)=>{
-    const g=ctx.createLinearGradient(0,0,0,h);
-    for(const [k,v] of [[0,'#616899'],[.26,'#ada1bf'],[.45,'#fce0c7'],[.5,'#c7deef'],[.52,'#80856c'],[.59,'#777675'],[1,'#363734']])g.addColorStop(k,v);
-    ctx.fillStyle=g;ctx.fillRect(0,0,w,h);
-    const rand=random(801);
-    for(let i=0;i<360;i++){
-      const x=rand()*w,y=365+Math.sin(x*.021)*61+72*rand();
-      ctx.fillStyle=['#354b3a','#182f29','#15262a','#40583b'][i%4];
-      ctx.beginPath();ctx.moveTo(x-25,527);ctx.lineTo(x,y);ctx.lineTo(x+28,527);ctx.fill();
-    }
-    for(let i=0;i<10;i++){
-      ctx.fillStyle='#f6fbff';ctx.fillRect(205*i,503,168,7);ctx.fillRect(205*i+45,520,146,3);
-      ctx.fillStyle='#e3d3cc';ctx.fillRect(i*205+15,325,145,5);
-    }
-    ctx.fillStyle='white';ctx.fillRect(108,158,253,75);
-  });
-  env.mapping=T.EquirectangularReflectionMapping;
-  scene.environment=env;
+  scene.environment=reflections.circuit;
   return sky;
 }
 
