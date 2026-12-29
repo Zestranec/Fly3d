@@ -101,9 +101,11 @@ function atlas(kit,id,number){
   });
 }
 
-function helmetBand(kit,number){
+function helmetBand(kit,number,scale=1){
   const paint=fabrics[kit.shell],trim=fabrics[kit.trim];
-  return texture(2048,768,(c,w,h)=>{
+  return texture(2048*scale,768*scale,c=>{
+    const w=2048,h=768;
+    c.scale(scale,scale);
     const {title,box,poly}=tools(c);
     box(paint,0,0,w,h);c.translate(w/2,h/2);
     for(const s of [-1,1]){
@@ -205,11 +207,14 @@ export function equipment(kit,id,number,source){
     diffuseColor.rgb=dye;
   `);
 
-  const shell=paintSurface(metal(0xffffff,.19,.3,{map:helmetBand(kit,number),envMapIntensity:1.26}),{},`
+  return {suit,shell:helmetFinish(kit,number)};
+}
+
+export function helmetFinish(kit,number,scale=1){
+  return paintSurface(metal(0xffffff,.19,.3,{map:helmetBand(kit,number,scale),envMapIntensity:1.26}),{},`
     vec2 panel=vec2(.5+atan(garment.x,garment.z)/6.2831853,.5+.5*garment.y);
     diffuseColor.rgb=texture2D(map,panel).rgb;
     bool glass=abs(panel.x-.5)<.2 && abs(garment.y)<.313 && garment.z>0.;
     vec2 finish=glass?vec2(.073,.58):vec2(.222,.27);
   `);
-  return {suit,shell};
 }

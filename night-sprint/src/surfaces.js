@@ -130,6 +130,8 @@ const projection=`
 const roadUniforms=`
   uniform sampler2D asphaltColor,asphaltNormal,film,mirror,pools,wheelPasses;
   uniform float poolTime,evaporation;
+  uniform vec4 axles[3];
+  uniform vec3 stopPower;
   uniform vec2 screen;
   // Remaining depth, vertical displacement (m), and breaking crests.
   // Reconstruct from the race clock instead of accumulating frame deltas.
@@ -306,6 +308,26 @@ const reflection=`
     reflected*=clamp(1.-2.4*facing+heightChange*16.,.42,1.75);
     outgoingLight=mix(outgoingLight,reflected,gloss);
     outgoingLight+=vec3(.55,.73,.85)*min(1.,foam)*pool*.35;
+  }
+  // Two headlamp beams and reflected tail light lobes in the local frame
+  // of each car. No extra light passes, including on the drying line.
+  if(edge<7. && distanceToEye<42.){
+    vec3 lamps=vec3(0.);
+    for(int i=0;i<3;i++){
+      vec4 car=axles[i];
+      vec2 delta=groundPosition.xz-car.xy;
+      float along=dot(delta,car.zw);
+      float side=abs(dot(delta,vec2(-car.w,car.z)))-.71;
+      if(along>2.&&along<13.){
+        float wide=side/(.1+.125*along);
+        float beam=exp(-wide*wide)*smoothstep(2.,3.8,along)*(1.-smoothstep(4.,13.,along));
+        lamps+=vec3(.61,.8,1.)*beam*(.023+.142*water);
+      }else if(along< -2. && along> -7.){
+        float fade=smoothstep(2.,2.52,-along)*(1.-smoothstep(2.6,6.8,-along));
+        lamps+=vec3(1.,.019,.005)*stopPower[i]*fade*exp(-11.*side*side)*(.055+.34*water);
+      }
+    }
+    outgoingLight+=lamps*(.86+.14*surface.slope.x)*(1.-smoothstep(28.,42.,distanceToEye));
   }
 `;
 

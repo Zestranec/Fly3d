@@ -10,11 +10,13 @@ import {fixture,DRIVE,LIGHTS} from './scenario.js';
 import {start,settle} from './ledger.js';
 import {bodies,collection,clean,plateText,colors,accents,gridCars,outfits,fabrics,shields,shades,visorNames} from './garage.js';
 import {playback} from './replay.js';
+import {frame} from './physics.js';
 import {store} from './storage.js';
 import {stage} from './stage.js';
 import {instruments} from './instruments.js';
 import {gearbox} from './transmission.js';
 import {Engine} from './sound.js';
+import {theatre} from './theatre.js';
 
 const $=id=>document.getElementById(id);
 const show=(id,on)=>$(id).hidden=!on;
@@ -32,7 +34,8 @@ function warn(msg) {
 const db=store(debug,warn);
 let wallet=db.read(), car=clean(wallet.car), draft, fleet, mode='setup',angle=-.799;
 let kits=outfits(wallet.kits),fitting,tab='car',selectedPilot=0,zoom=false;
-let weather=debug && Object.hasOwn(TRACKS,qs.get('weather'))?qs.get('weather'):'dry';
+let weather=debug && Object.hasOwn(TRACKS,qs.get('weather'))?qs.get('weather'):
+  Object.hasOwn(TRACKS,qs.get('cinema'))?qs.get('cinema'):'dry';
 let pilot=debug && [0,1,2].includes(+qs.get('pilot'))?+qs.get('pilot'):0;
 let goal=debug && qs.get('goal')==='top2'?'top2':'winner';
 let view, current, busy=false, anim, requested, lastTick=0,idle;
@@ -52,14 +55,24 @@ function preview() {
     if(!reducedMotion.matches && !document.hidden)idle=setTimeout(preview,48);
   });
 }
+function podium(){
+  if(mode!=='result')return;
+  const {plan}=current.play,driver=plan.order[0],t=plan.cars[driver].finish+.036;
+  const {left,top}=document.querySelector('.summary').getBoundingClientRect();
+  const width=left>innerWidth*.45?left:innerWidth;
+  const height=matchMedia('(max-width:600px) and (min-height:630px)').matches?top:innerHeight;
+  view.race(plan,frame(plan,t),t,0,true,false,{style:'podium',driver,paused:true,width,height});
+}
 function screen(name) {
   mode=name;
   const setup=mode==='setup'||mode==='garage',live=mode==='race'||mode==='replay';
   show('setup',setup);show('selection',mode==='setup');show('custom',mode==='garage');
   show('garage',mode!=='garage');show('live',live);show('result',mode==='result');
+  show('showFilm',mode==='setup');
   if(!setup)clearTimeout(idle);
   show('stopReplay',mode==='replay');show('help',!live);
   document.body.classList.toggle('racing',live);
+  document.body.classList.toggle('podium',mode==='result');
   $('panel').scrollTop=0;
   window.scrollTo(0,0);
   text('balance',money(wallet.balance));
@@ -153,11 +166,24 @@ function bind() {
   };
   $('help').onclick=()=>$('rules').showModal();$('close').onclick=()=>$('rules').close();
   const audio=()=>{
-    $('sound').innerHTML=icon(sound.enabled?'sound':'mute');
-    $('sound').setAttribute('aria-label',sound.enabled?'Выключить звук':'Включить звук');
+    for(const id of ['sound','filmSound']){
+      $(id).innerHTML=icon(sound.enabled?'sound':'mute');
+      $(id).setAttribute('aria-label',sound.enabled?'Выключить звук':'Включить звук');
+    }
   };
   audio();
-  $('sound').onclick=()=>{try{sound.toggle();audio()}catch{warn('Звук недоступен')}};
+  $('filmSound').onclick=$('sound').onclick=()=>{try{sound.toggle();audio()}catch{warn('Звук недоступен')}};
+  const project=theatre(sound,warn);
+  function film(replay){
+    if(busy || mode!==(replay?'result':'setup'))return;
+    const back=mode;
+    // A standalone exhibition never enters the wallet or pending-round path.
+    const round=replay?current.round:{config:{...config(),seed:debug?Number(qs.get('seed')||204)>>>0:newSeed()}};
+    screen('film');
+    project(view,round,kits,replay,()=>{screen(back);if(replay)podium()});
+  }
+  $('showFilm').onclick=()=>film(false);
+  $('filmReplay').onclick=()=>film(true);
   $('garage').onclick=openGarage;
   $('zoom').onclick=()=>{
     zoom=!zoom;
@@ -215,7 +241,7 @@ function bind() {
   $('again').onclick=()=>{angle=-.799;wallet=db.read();screen('setup')};
   $('replay').onclick=()=>begin(current.round,true);
   $('stopReplay').onclick=()=>end();
-  addEventListener('resize',preview);
+  addEventListener('resize',()=>{preview();podium()});
   addEventListener('scroll',preview,{passive:true});
   addEventListener('storage',e=>{
     if(e.key!==db.key)return;
@@ -253,7 +279,7 @@ function begin(round,replay=false) {
   text('lap',replay?(play.close?'ФОТО ×0,25':'ПОВТОР'):'КРУГ 1 / 1');
   text('myLabel','№'+cfg.car.number+' · '+PILOTS[cfg.pilot].name);
   text('myGoal',GOALS[cfg.goal]+' · '+(round.stake?round.stake+' кр. ×'+money(round.odds100):'Без ставки'));
-  view.prepare(play.plan);
+  view.prepare(play.plan,kits);
   current.zero=performance.now()-(replay?0:Math.max(0,Date.now()-round.at));
   lastTick=0;tick(performance.now());
 }
@@ -315,6 +341,7 @@ async function end() {
   }
   const {round:r,play:{plan}}=current, {pilot,goal,weather,car}=r.config;
   const rank=r.order.indexOf(pilot);
+  text('winnerName','№'+current.cars[r.order[0]].number+' '+PILOTS[r.order[0]].name);
   screen('result');
   text('resultLabel','№'+car.number+' · '+PILOTS[pilot].name+' · '+TRACKS[weather].label);
   text('verdict',r.stake?signed(r.net)+' кр.':r.correct?'Прогноз сбылся':'Прогноз не сбылся');
@@ -324,6 +351,7 @@ async function end() {
   $('ranking').innerHTML=rows(all,i=>plan.cars[i].finish===null?'Сход':plan.cars[i].finish.toFixed(3).replace('.',',')+' с');
   $('receipt').innerHTML=(r.stake?'<div>Ставка <b>'+money(r.stake*100)+' кр.</b></div><div>Выплата ×'+money(r.odds100)+' <b>'+money(r.payout)+' кр.</b></div>':'')+'<div>Баланс <b>'+money(wallet.balance)+' кр.</b></div>';
   $('replay').querySelector('span').textContent=plan.lead && plan.lead<=.1?'Фотофиниш · замедленный повтор':'Повтор гонки';
+  podium();
 }
 
 async function boot(){

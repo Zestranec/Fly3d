@@ -1,17 +1,20 @@
 import * as T from 'three';
-import {basic,metal,mesh,radial} from './geometry.js';
+import {basic,metal,mesh,radial,batch,beam} from './geometry.js';
 import {roster} from './pilots-data.js';
 import {unpack} from './unpack.js';
-import {equipment} from './racewear.js';
+import {equipment,helmetFinish} from './racewear.js';
+import {fabrics} from './garage.js';
 
 // Helmet, bodies and portraits adapted from Mint CC0 originals (CREDITS.md).
 const models=[],portraits=[],faces=[];
+let cockpitShell;
 const shade=radial([[0,1],[.4,.74],[.78,.19],[1,0]]);
 export async function loadDrivers(){
   const loader=new T.TextureLoader();
   const packed=await unpack(roster);
   await Promise.all(packed.map(async({id,g})=>{
     models[id]=g;
+    if(id===3)cockpitShell=reduceHelmet(g);
     if(!roster.textures[id])return;
     const map=await loader.loadAsync('data:image/jpeg;base64,'+roster.textures[id]);
     map.flipY=false;map.colorSpace=T.SRGBColorSpace;
@@ -21,6 +24,71 @@ export async function loadDrivers(){
       skin.userData.shared=true;faces[id]=skin;
     }
   }));
+}
+
+// Keep the Mint silhouette for the small view through the windscreen.
+// Cluster neighbouring vertices once and drop the collapsed triangles.
+function reduceHelmet(source){
+  const cells=new Map(),vertices=[],indices=[],remap=[];
+  const p=source.attributes.position;
+  for(let i=0;i<p.count;i++){
+    const x=p.getX(i),y=p.getY(i),z=p.getZ(i);
+    const key=Math.round(x*11)+64*Math.round(y*11)+4096*Math.round(z*11);
+    if(!cells.has(key)){cells.set(key,vertices.length/3);vertices.push(x,y,z)}
+    remap.push(cells.get(key));
+  }
+  const ids=source.index.array;
+  for(let i=0;i<ids.length;i+=3){
+    const a=remap[ids[i]],b=remap[ids[i+1]],c=remap[ids[i+2]];
+    if(a!==b&&b!==c&&c!==a)indices.push(a,b,c);
+  }
+  const g=new T.BufferGeometry();
+  g.setAttribute('position',new T.Float32BufferAttribute(vertices,3));
+  g.setIndex(indices);g.computeVertexNormals();
+  return g;
+}
+
+export function seatedDriver(kit,{shape,number}){
+  const group=new T.Group(),suit=new T.Group();
+  // Head, shoulder and steering positions in each model's local frame.
+  const [x,y,z,reach]=[[-.3,1.008,-.36,.52],[-.32,1.013,-.356,.51],
+    [-.15,.909,-.345,.49],[-.235,.977,-.378,.498]][shape];
+  const fabric=metal(fabrics[kit.suit],.76,.04),trim=metal(fabrics[kit.trim],.58,.1);
+  const leather=metal(0x161b23,.8,.02);
+  group.position.set(x,y,z);group.add(suit);
+  const head=mesh(group,cockpitShell.clone(),helmetFinish(kit,number,.25));
+  head.scale.set(.159,.158,.165);
+  const ball=new T.SphereGeometry(1,12,8);
+  mesh(suit,ball,fabric,-.044,-.339,0).scale.set(.15,.256,.242);
+  mesh(suit,ball,leather,-.019,-.133,0).scale.set(.095,.112,.085);
+  const wheel=mesh(suit,new T.TorusGeometry(.144,.019,6,24),leather,reach,-.202,0);
+  wheel.rotation.y=Math.PI/2;wheel.rotation.x=.21;
+  for(const s of [-1,1]){
+    beam(suit,trim,[0,-.17,s*.109],[.11,-.39,s*.072],.042,.022);
+    const elbow=[.14,-.33,.23*s],grip=[reach,-.173,.14*s];
+    for(const [a,b] of [[[-.03,-.21,.161*s],elbow],[elbow,grip]]){
+      const start=new T.Vector3(...a),end=new T.Vector3(...b),dir=end.clone().sub(start);
+      const arm=mesh(suit,new T.CapsuleGeometry(.056,dir.length(),3,8),fabric);
+      arm.position.copy(start.lerp(end,.5));
+      arm.quaternion.setFromUnitVectors(new T.Vector3(0,1,0),dir.normalize());
+    }
+    mesh(suit,ball,trim,...grip).scale.set(.063,.057,.048);
+  }
+  // The shoulders, arms, gloves, belts and wheel share a single draw.
+  const cloth=new T.MeshLambertMaterial({vertexColors:true});
+  for(const part of suit.children){
+    const g=part.geometry=part.geometry.clone();
+    const colors=new Float32Array(g.attributes.position.count*3);
+    for(let i=0;i<colors.length;i+=3)part.material.color.toArray(colors,i);
+    g.setAttribute('color',new T.BufferAttribute(colors,3));
+    part.material=cloth;
+  }
+  batch(suit,true);
+  group.traverse(part=>{if(part.isMesh)part.layers.set(1)});
+  group.userData.turn=p=>{
+    head.rotation.set(-p.roll*.65,Math.PI/2+p.steer*.85,.016+p.pitch*.51,'YXZ');
+  };
+  return group;
 }
 
 export function driver(kit,id,number){

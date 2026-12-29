@@ -5,8 +5,8 @@ import {LIGHTS,TOTAL} from './scenario.js';
 // Speeds at 8,000 rpm. The gap between upshift and downshift thresholds
 // prevents gear hunting. Precompute at a fixed rate for seeks and slow motion.
 const limits=[0,68,103,141,179,219,292];
-export function gearbox(plan) {
-  const car=plan.cars[plan.config.pilot], shifts=[];
+export function gearbox(plan,pilot=plan.config.pilot) {
+  const car=plan.cars[pilot], shifts=[];
   let gear=0,last=-Infinity;
   for(let k=0;k<=TOTAL*60;k++) {
     const t=k/60-LIGHTS,p=pose(plan,car,t),speed=p.speed*3.6;
