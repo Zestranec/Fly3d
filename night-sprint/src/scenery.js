@@ -1,5 +1,6 @@
 import * as T from 'three';
-import {basic,mesh,grid,texture} from './geometry.js';
+import {woodland} from './vegetation.js';
+import {mesh,grid,texture} from './geometry.js';
 import {LAP,track,runoff} from './physics.js';
 import {random} from './random.js';
 
@@ -69,43 +70,7 @@ export function daylight(scene,sunDirection) {
   return sky;
 }
 
-function treeMap(seed,broad) {
-  const r=random(seed);
-  return texture(384,640,(c,w,h)=>{
-    c.fillStyle='#514835';c.fillRect(188,82,9,558);
-    const palettes=broad?['#172c1e','#254521','#426628','#648038','#8eaa4f']:
-      ['#12291f','#1a382b','#294d37','#396248','#577954'];
-    if(broad) {
-      for(let j=0;j<146;j++) {
-        const a=r()*6.28,dist=Math.sqrt(r()),x=192+Math.sin(a)*127*dist,y=284+Math.cos(a)*207*dist;
-        c.strokeStyle='#403b2c';c.lineWidth=3;c.beginPath();c.moveTo(192,522);c.lineTo(x,y);c.stroke();
-        for(let i=0;i<134;i++){
-          const px=x+(r()-.5)*68,py=y+(r()-.5)*63;
-          c.fillStyle=palettes[Math.min(4,Math.max(0,Math.floor((y-py)*.053+1.63+r()*1.34-x*.003)))];
-          c.beginPath();c.arc(px,py,2+r()*6,0,Math.PI*2);c.fill();
-        }
-      }
-    } else {
-      for(let k=148;k>=0;k--){
-        const top=14+k*3.46;
-        for(const sign of [-1,1]){
-          const len=2+Math.pow(k/148,.76)*(57+r()*121);
-          const drop=(.15+r()*.4)*len;
-          for(let j=0;j<60;j++) {
-            const u=r(),x=192+sign*len*u,y=top+drop*(.44*u+.56*Math.sin(1.82*u));
-            const a=(1-u)*len*.27+3;
-            c.strokeStyle=palettes[Math.min(4,Math.floor(r()*2+u+(sign===-1?1:0)))];c.lineWidth=1+r()*4;
-            c.beginPath();c.moveTo(x,y);c.lineTo(x+sign*(r()-.26)*a,y+(r()-.63)*a);c.stroke();
-          }
-        }
-      }
-    }
-  });
-}
-
-// Interleaved crossed planes for deep forest. Each clump has a different
-// silhouette, tint and orientation. Keep the gravel trap and pit lane clear.
-export function forest(world,next,grass) {
+export function forest(world,plants,grass,wet) {
   const lanes=Array.from({length:Math.ceil(LAP/2)},(_,i)=>track(i*2));
   function terrain(x,z){
     let dist=Infinity,y=0,clearance=0;
@@ -117,34 +82,29 @@ export function forest(world,next,grass) {
     const hills=4+3.1*Math.sin(.049*x)*Math.cos(.051*z)+1.2*Math.sin(.12*z+.09*x);
     return y*(1-bank)+hills*bank-2;
   }
-  for(let kind=0;kind<4;kind++) {
-    const broad=kind===2;
-    const mat=basic(0xffffff,{map:treeMap(831+kind,broad),alphaTest:.47});
-    const geo=new T.PlaneGeometry(1,1);geo.translate(0,.5,0);
-    const trees=new T.InstancedMesh(geo,mat,1100);
-    const obj=new T.Object3D();
-    let n=0;
-    for(let i=0;i<370;i++){
-      const s=next()*LAP,side=next()>.55?1:-1,distance=14+next()**1.25*69;
-      if(distance<29 && (s<28||s>LAP-74))continue;
-      const p=track(s,side*(distance+(side>0?runoff(s):0)));
-      if(lanes.some((q,index)=>(q.x-p.x)**2+(q.z-p.z)**2<(14+runoff(index*2))**2))continue;
-      const k=next()*.39+.65,H=(broad?9:10)+next()*9;
-      obj.position.set(p.x,terrain(p.x,p.z)-.67,p.z);
-      obj.scale.set(H*(broad?.72:.45),H,1);obj.rotation.y=next()*Math.PI;
-      for(let j=0;j<2;j++){
-        obj.rotation.y+=Math.PI/2;obj.updateMatrix();
-        trees.setMatrixAt(n,obj.matrix);trees.setColorAt(n++,new T.Color(k,k,k*(.8+next()*.35)));
-      }
-    }
-    trees.count=n;trees.castShadow=true;world.add(trees);
+  function bank(s,d){
+    const v=(d-8.4)/22;
+    const rise=(s<29||s>LAP-62)?.21:.8+2.34*Math.sin(s*.042)**2;
+    return track(s).y-.29+Math.min(1,v*1.57)*rise-.25*Math.cos(s*.84)*v-7*v**5;
   }
-  const hills=grid(150,150,(u,v)=>{
-    const x=(u-.5)*500,z=(v-.5)*500;
+  // The circuit runs from z=56 to z=235. Centre the floor on the circuit
+  // so even the trees 85 m behind the hairpin have soil under their roots.
+  const cells=150;
+  const hills=grid(cells,cells,(u,v)=>{
+    const x=(u-.5)*500,z=(v-.5)*500+145;
     return [x,terrain(x,z),z];
   });
+  function soil(x,z){
+    const u=(x+250)/500*cells,v=(z+105)/500*cells;
+    const i=Math.floor(u),j=Math.floor(v),a=u-i,b=v-j;
+    const k=j*(cells+1)+i,heights=hills.attributes.position;
+    // Interpolate on the same triangle diagonal as grid().
+    return heights.getY(k)*(1-Math.max(a,b))+heights.getY(k+cells+2)*Math.min(a,b)
+      +heights.getY(k+(a>b?1:cells+1))*Math.abs(a-b);
+  }
   // Draw banks and hills after cars and asphalt to skip hidden projections.
   const floor=mesh(world,hills,grass);
+  const terrainMeshes=[floor];
   floor.renderOrder=3;
   floor.receiveShadow=true;
   for(const sign of [-1,1]) {
@@ -152,12 +112,13 @@ export function forest(world,next,grass) {
       const s=u*LAP;
       const width=sign*(8.4+v*22+(sign>0?runoff(s):0));
       const p=track(s,width);
-      const bank=(s<29||s>LAP-62)?.21:.8+2.34*Math.sin(s*.042)**2;
-      return [p.x,p.y-.29+Math.min(1,v*1.57)*bank-.25*Math.cos(s*.84)*v-7*v**5,p.z];
+      return [p.x,bank(s,8.4+v*22),p.z];
     });
     const verge=mesh(world,g,grass);
+    terrainMeshes.push(verge);
     verge.renderOrder=2;
     verge.receiveShadow=true;
   }
-  return floor;
+  floor.layers.set(1);
+  return woodland(world,plants,lanes,soil,bank,wet,terrainMeshes);
 }

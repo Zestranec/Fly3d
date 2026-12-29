@@ -1,6 +1,7 @@
 import {loadConcept} from './concept.js';
 import {loadCoupes} from './coupes.js';
 import {loadDrivers} from './driver.js';
+import {loadVegetation} from './vegetation.js';
 import {loadSurfaces} from './surfaces.js';
 import {icon,helmet} from './art.js';
 import {PILOTS,TRACKS,GOALS,quote} from './model.js';
@@ -327,9 +328,9 @@ async function end() {
 
 async function boot(){
   try {
-    const [surfaces]=await Promise.all([loadSurfaces(),loadConcept(),loadCoupes(),loadDrivers()]);
+    const [surfaces,plants]=await Promise.all([loadSurfaces(),loadVegetation(),loadConcept(),loadCoupes(),loadDrivers()]);
     bind();show('debug',debug);
-    view=stage($('scene'),surfaces);
+    view=stage($('scene'),surfaces,plants);
     if(wallet.pending) {
       ({weather,pilot,goal,car}=wallet.pending.config);begin(wallet.pending);
     } else screen('setup');

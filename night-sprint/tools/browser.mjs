@@ -57,6 +57,29 @@ for(const [name,engine,settings] of tests) {
     });
     assert.deepEqual(materials,['asphaltColor','asphaltNormal','grassColor','grassNormal']
       .map(id=>[id,1024,1024,offline?'data:':new URL(root).protocol]));
+    if(!offline&&name==='desktop'){
+      const {lods,slower,recovered}=await page.evaluate(async()=>{
+        const {loadVegetation,foliageBudget}=await import('./src/vegetation.js');
+        const models=await loadVegetation(),lods=[];
+        for(const {id,m,g} of models){
+          g.computeBoundingBox();
+          const v=g.boundingBox.getSize(g.boundingBox.min.clone());
+          if(!(Math.min(v.x,v.y,v.z)>.1&&Math.max(v.x,v.y,v.z)<3))throw Error('Invalid plant '+id);
+          if(!g.index.array.every(i=>i<g.attributes.position.count))throw Error('Invalid plant index');
+          (lods[id]??=[])[m]=g.index.count/3;
+          g.dispose();
+        }
+        const step=foliageBudget(false);
+        for(let i=0;i<200;i++)step(1/30);
+        const slower=step(1);
+        for(let i=0;i<900;i++)step(1/60);
+        return {lods,slower,recovered:step(0)};
+      });
+      assert.deepEqual(lods.map(a=>a.length),[3,3,3,3,2,2]);
+      for(const row of lods)assert.ok(row.every((n,i)=>n>0&&n<(row[i-1]??4000)));
+      assert.equal(slower,.48);
+      assert.equal(recovered,1);
+    }
     await shot('start');await fit();
     if(name==='desktop'){
       await page.setViewportSize({width:375,height:667});

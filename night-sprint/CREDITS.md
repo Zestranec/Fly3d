@@ -52,6 +52,26 @@ node night-sprint/tools/concept.mjs /path/to/CarConcept.glb
 node night-sprint/tools/pilots.mjs /path/to/mint
 ```
 
+## Лес и обочины
+
+Пять моделей [Poly Haven](https://polyhaven.com/models/nature) доступны под [CC0 1.0](https://polyhaven.com/license).
+
+| Модель | Авторы | Имя файла без суффикса |
+|---|---|---|
+| [Fir Sapling](https://polyhaven.com/a/fir_sapling) | Rob Tuytel, фото · Rico Cilliers, моделирование | fir_sapling |
+| [Pine Sapling Small](https://polyhaven.com/a/pine_sapling_small) | Rob Tuytel, фото · Rico Cilliers, моделирование | pine_sapling_small |
+| [Tree Small 02](https://polyhaven.com/a/tree_small_02) | Rico Cilliers | tree_small_02 |
+| [Shrub 02](https://polyhaven.com/a/shrub_02) | Rico Cilliers | shrub_02 |
+| [Shrub 03](https://polyhaven.com/a/shrub_03) | Rico Cilliers | shrub_03 |
+
+Для игры упрощены стволы и ветви, изменены пропорции хвойных и собраны кроны по расположению веток и листьев исходных моделей. Текстуры отдельных веточек и травинки созданы для игры программно. Упакованная геометрия находится в `src/vegetation-data.js`.
+
+Для повторной конвертации нужны glTF в размере 1K, соответствующие файлы BIN и пакет meshoptimizer 0.24.0. Сложите файлы с суффиксами `_1k.gltf` и `.bin` в одну папку и выполните команду из корня проекта. Путь к модулю meshoptimizer можно указать в MESHOPT_MODULE. Для запуска игры конвертер и оригиналы не нужны.
+
+```sh
+node night-sprint/tools/vegetation.mjs /path/to/trees
+```
+
 ## Покрытия трассы
 
 Фотоматериалы [Poly Haven](https://polyhaven.com/) распространяются по [CC0 1.0](https://polyhaven.com/license). В каталоге `textures/` лежат оригинальные JPEG размером 1024 × 1024. Для каждого материала используются карта цвета в sRGB и карта нормалей OpenGL в линейном пространстве.
@@ -65,7 +85,7 @@ node night-sprint/tools/pilots.mjs /path/to/mint
 
 ## Остальные ресурсы
 
-- Геометрия трассы, небо, деревья, графика интерфейса и звуковые эффекты созданы для спринта. Трасса представляет собой укороченную авторскую интерпретацию Северной петли Нюрбургринга.
+- Геометрия трассы, небо, графика интерфейса и звуковые эффекты созданы для спринта. Трасса представляет собой укороченную авторскую интерпретацию Северной петли Нюрбургринга.
 - Three.js r170 и BufferGeometryUtils — [MIT](../vendor/THREE_LICENSE).
 - Exo 2 — [SIL OFL 1.1](fonts/exo-2-OFL.txt).
 - Golos Text — [SIL OFL 1.1](fonts/golos-text-OFL.txt).

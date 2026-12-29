@@ -11,7 +11,7 @@ import {Director} from './camera.js';
 import {TRACKS} from './model.js';
 import {colors,gridCars} from './garage.js';
 
-export function stage(canvas,surfaces) {
+export function stage(canvas,surfaces,plants) {
   const renderer=new T.WebGLRenderer({canvas,antialias:true,powerPreference:'high-performance',alpha:false});
   const scene=new T.Scene(),world=new T.Group();
   scene.add(world);
@@ -19,7 +19,7 @@ export function stage(canvas,surfaces) {
   const director=new Director(), camera=director.camera;
   renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFSoftShadowMap;
   const ground={...surfaces,wet:{value:0}};
-  const light=stadium(scene,world,ground),flag=finishPost(world);
+  const light=stadium(scene,world,ground,plants),flag=finishPost(world);
   const reflection=new T.WebGLRenderTarget(1,1);
   const {screen,asphalt,base}=road(scene,reflection,ground);
   const fx=effects(scene),cache=[],expose=shutter(renderer);
@@ -55,12 +55,12 @@ export function stage(canvas,surfaces) {
     world.add(item.group);
     return item;
   }
-  function render(weather,t=0,order,plan,close) {
+  function render(weather,t=0,order,plan,close,dt) {
     fit();
     const wet=TRACKS[weather].wet;
     ground.wet.value=wet;
     const p=order?.find(p=>p.i===director.anchor)??order?.[0];
-    light(camera,wet,p);flag(t,plan);
+    light(camera,wet,p,dt);flag(t,plan);
     if(wet>0) {
       base.visible=asphalt.visible=false;
       world.scale.y=-1;world.position.y=(p?.y??0)*2;
@@ -114,7 +114,7 @@ export function stage(canvas,surfaces) {
       for(const p of order)cars[p.i].move(p,motion.spin(p.i,t));
       if(close)director.photo(plan,order);
       else director.race(plan,order,t,dt,cut);
-      render(plan.config.weather,t,order,plan,close);
+      render(plan.config.weather,t,order,plan,close,cut?0:dt);
       const car=cars[plan.config.pilot];
       const marker=new T.Vector3(0,1.85,0).add(car.group.position).project(camera);
       return {x:(1+marker.x)*.5*innerWidth,y:(1-marker.y)*.5*innerHeight};
