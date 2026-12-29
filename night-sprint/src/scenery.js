@@ -1,3 +1,4 @@
+import {skyFragment} from './atmosphere.js';
 import * as T from 'three';
 import {woodland} from './vegetation.js';
 import {mesh,grid,texture} from './geometry.js';
@@ -6,52 +7,19 @@ import {random} from './random.js';
 
 // Daylight sky, billowing clouds at two scales and successive, hazy ridges.
 // Sampled on a direction vector so it also lines up in the road reflections.
-export function daylight(scene,sunDirection) {
+export function daylight(scene,air) {
   const sky=new T.Mesh(new T.SphereGeometry(620,48,36),new T.ShaderMaterial({
-    side:T.BackSide,depthWrite:false,uniforms:{wet:{value:0},sunDirection:{value:sunDirection}},
+    side:T.BackSide,depthWrite:false,uniforms:air,
     vertexShader:`varying vec3 dir;
       void main(){dir=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
-    fragmentShader:`varying vec3 dir;uniform float wet;uniform vec3 sunDirection;
-      float hash(vec2 p) {
-        vec3 p3=fract(vec3(p.xyx)*.1031);
-        p3+=dot(p3,p3.yzx+33.33);
-        return fract((p3.x+p3.y)*p3.z);
-      }
-      float noise(vec2 p){
-        vec2 i=floor(p),u=fract(p);u=u*u*(3.-2.*u);
-        return mix(mix(hash(i),hash(i+vec2(1,0)),u.x),mix(hash(i+vec2(0,1)),hash(i+1.),u.x),u.y);
-      }
-      float cloud(vec2 p) {
-        return .54*noise(p)+.26*noise(p*2.15)+.12*noise(p*4.3)+.055*noise(p*8.95)+.025*noise(p*18.);
-      }
-      void main(){
-        vec3 n=normalize(dir);float h=max(.0,n.y);
-        float sun=max(0.,dot(n,sunDirection));
-        vec3 blue=mix(vec3(.74,.87,1.),vec3(.039,.25,.58),smoothstep(.0,.68,h));
-        vec2 at=n.xz/(h+.09)*1.98;
-        float c=cloud(at);
-        vec3 sky=mix(blue,mix(vec3(.51,.62,.74),vec3(1.,.992,.95),smoothstep(.48,.68,c)),smoothstep(.46,.606,c));
-        sky+=vec3(1.,.87,.6)*(pow(sun,15.)*.35+pow(sun,280.)*1.5+smoothstep(.99989,.99996,sun)*2.);
-        sky=mix(sky,vec3(.36,.44,.55)*(.65+c*.73),wet);
-        vec2 axis=n.xz*4.;
-        for(int i=0;i<3;i++){
-          float fi=float(i);
-          float ridge=cloud(axis*(1.+fi*.35)+vec2(fi*11.,.1))*.185+.077-.046*fi;
-          ridge+=.008*noise(axis*118.);
-          sky=mix(sky,mix(vec3(.27,.42,.49),vec3(.061,.144,.139),fi*.47),1.-smoothstep(ridge-.003,ridge+.002,n.y));
-        }
-        // The base terrain disappears into the same haze as the foothills.
-        sky=mix(sky,vec3(.546,.651,.730),1.-smoothstep(-.018,.055,n.y));
-        gl_FragColor=vec4(sky,1.);
-        #include <colorspace_fragment>
-      }`
+    fragmentShader:skyFragment
   }));
   sky.renderOrder=4;
   scene.add(sky);
   // A low-cost studio of sky, forest, verge and asphalt for the clear coat.
   const env=texture(2048,1024,(ctx,w,h)=>{
     const g=ctx.createLinearGradient(0,0,0,h);
-    for(const [k,v] of [[0,'#4687be'],[.26,'#83baef'],[.45,'#f1f8ff'],[.5,'#c7deef'],[.52,'#80856c'],[.59,'#777675'],[1,'#363734']])g.addColorStop(k,v);
+    for(const [k,v] of [[0,'#616899'],[.26,'#ada1bf'],[.45,'#fce0c7'],[.5,'#c7deef'],[.52,'#80856c'],[.59,'#777675'],[1,'#363734']])g.addColorStop(k,v);
     ctx.fillStyle=g;ctx.fillRect(0,0,w,h);
     const rand=random(801);
     for(let i=0;i<360;i++){
@@ -61,7 +29,7 @@ export function daylight(scene,sunDirection) {
     }
     for(let i=0;i<10;i++){
       ctx.fillStyle='#f6fbff';ctx.fillRect(205*i,503,168,7);ctx.fillRect(205*i+45,520,146,3);
-      ctx.fillStyle='#c9ddec';ctx.fillRect(i*205+15,325,145,5);
+      ctx.fillStyle='#e3d3cc';ctx.fillRect(i*205+15,325,145,5);
     }
     ctx.fillStyle='white';ctx.fillRect(108,158,253,75);
   });

@@ -55,6 +55,22 @@ const comparison=['dry','drying','rain'].map(weather=>{
   assert.ok(!plan.impact && !plan.touch.length && !plan.cars.some(c=>c.error));
   const history=tyres(plan),drive=gearbox(plan);
   assert.equal(history.spin(0,-1),0);
+  // The GPU samples this table by driver, even when the running order
+  // changes. Check several time slices against the physics and tyre tracks.
+  const {path,count,hz}=history,stride=4*(count+1);
+  assert.equal(path.length,stride*12);
+  assert.ok(path.every(Number.isFinite));
+  for(const n of [0,1,37,240,497,820,count])for(const p of frame(plan,n/hz)){
+    const k=4*(stride*p.i+n);
+    for(const [j,value] of [p.x,p.y,p.z,p.speed].entries())assert.equal(path[k+j],Math.fround(value));
+    assert.ok(Math.abs(path[k+stride]-Math.cos(p.yaw))<1e-6);
+    assert.ok(Math.abs(path[k+stride+1]-Math.sin(p.yaw))<1e-6);
+    for(const j of [0,1]){
+      const water=path[k+3*stride+j];
+      assert.equal(water,Math.fround(history.cars[p.i].sides[j][n].water));
+      assert.equal(water>0,weather!=='dry');
+    }
+  }
   const me=t=>frame(plan,t).find(p=>p.i===0);
   const launch=me(1),dash=drive(1,launch);
   assert.equal(dash.kmh,launch.speed*3.6);

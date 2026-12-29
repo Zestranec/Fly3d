@@ -239,6 +239,44 @@ for(const [name,engine,settings] of tests) {
     assert.match(await page.textContent('#replay'),/Фотофиниш/);
     await click('#replay');await visible('#stopReplay');await page.waitForTimeout(1110);await shot('photo');await visible('#result');
     assert.equal((await wallet()).balance,100000);
+    if(name==='desktop')for(const weather of ['dry','drying','rain']){
+      await open('?debug&weather='+weather+'&seed=204');
+      // Capture real draw calls. Each plume should be drawn exactly once,
+      // even on wet asphalt where the scene also renders into a mirror.
+      await page.evaluate(()=>{
+        const gl=document.getElementById('scene').getContext('webgl2');
+        const draw=gl.drawArrays.bind(gl);
+        window.pointBatches=[];
+        gl.drawArrays=(mode,start,count)=>{
+          if(mode===gl.POINTS)window.pointBatches.push(count);
+          draw(mode,start,count);
+        };
+        window.requestAnimationFrame=fn=>{window.advance??=fn;return 0};
+        document.getElementById('free').click();
+      });
+      await page.waitForFunction(()=>window.advance&&sprint.current,null,{polling:100});
+      const result=await page.evaluate(()=>{
+        const gl=document.getElementById('scene').getContext('webgl2');
+        const {drawingBufferWidth:w,drawingBufferHeight:h}=gl;
+        const rgba=new Uint8Array(w*h*4);
+        window.advance(sprint.current.zero+2167);
+        gl.readPixels(0,0,w,h,gl.RGBA,gl.UNSIGNED_BYTE,rgba);
+        let white=0,dark=0;
+        for(let i=0;i<rgba.length;i+=4){
+          if(Math.min(rgba[i],rgba[i+1],rgba[i+2])>=250)white++;
+          if(Math.max(rgba[i],rgba[i+1],rgba[i+2])<=8)dark++;
+        }
+        window.pointBatches.length=0;
+        window.advance(sprint.current.zero+3500);
+        return {white:white/(w*h),dark:dark/(w*h),points:window.pointBatches,glError:gl.getError()};
+      });
+      console.log(weather,result);
+      assert.equal(result.glError,0);
+      assert.ok(result.white<.01&&result.dark<.02);
+      assert.equal(result.points.filter(n=>n===9360).length,weather==='dry'?0:1);
+      assert.equal(result.points.filter(n=>n===576).length,1);
+      await shot(weather+'-light');
+    }
     assert.deepEqual(errors,[]);
     console.log(name,'passed');
   } finally {await browser.close()}

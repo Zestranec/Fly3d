@@ -65,9 +65,9 @@ function paddock(group,next){
 
 export function stadium(scene,world,ground,plants) {
   const next=random(89241);
-  const direction=new T.Vector3(6,7.2,-5).normalize();
-  const sky=daylight(scene,direction);
-  scene.fog=new T.FogExp2(0xc3d3de,.0046);
+  const direction=ground.sunDirection.value;
+  const sky=daylight(scene,ground);
+  scene.fog=new T.FogExp2(0x9c94b8,0);
   const vegetation=forest(world,plants,surfaceMaterial(ground),ground.wet);
   const buildings=new T.Group();world.add(buildings);
   paddock(buildings,next);
@@ -131,13 +131,13 @@ export function stadium(scene,world,ground,plants) {
   }
   batch(buildings);
   for(const object of buildings.children)object.castShadow=!object.material.transparent;
-  const fill=new T.HemisphereLight(0xd0e6ff,0x939072,1.52);
-  const sun=new T.DirectionalLight(0xffefd8,2.9);
+  const fill=new T.HemisphereLight(0xc2d1ff,0x928996,1.9);
+  const sun=new T.DirectionalLight(0xffce88,3.8);
   sun.castShadow=true;
   const size=matchMedia('(pointer:coarse)').matches?1024:2048;
   const extent=34;
   sun.shadow.mapSize.set(size,size);
-  Object.assign(sun.shadow.camera,{left:-extent,right:extent,top:extent,bottom:-extent,near:1,far:142});
+  Object.assign(sun.shadow.camera,{left:-extent,right:extent,top:extent,bottom:-extent,near:1,far:186});
   sun.shadow.camera.updateProjectionMatrix();sun.shadow.normalBias=.023;sun.shadow.bias=-.0002;
   scene.add(fill,sun,sun.target);
   // Anchor the shadow camera to light-space texels. A continuously moving
@@ -145,7 +145,7 @@ export function stadium(scene,world,ground,plants) {
   const right=new T.Vector3().crossVectors(sun.up,direction).normalize();
   const up=new T.Vector3().crossVectors(direction,right);
   const texel=2*extent/size;
-  return (camera,wet,p,dt)=>{
+  function update(camera,wet,p,dt){
     const target=sun.target.position;
     target.set(p.x,p.y,p.z);
     const yaw=p.roadYaw;
@@ -155,14 +155,14 @@ export function stadium(scene,world,ground,plants) {
       const c=target.dot(axis);
       target.addScaledVector(axis,Math.round(c/texel)*texel-c);
     }
-    sun.position.copy(target).addScaledVector(direction,68);
+    sun.position.copy(target).addScaledVector(direction,94);
     camera.layers.enable(1);
     vegetation(camera,target,dt);
-    sky.position.copy(camera.position);sky.material.uniforms.wet.value=wet;
-    scene.environmentIntensity=1.08-wet*.31;
-    scene.fog.density=.0052+.004*wet;
-    sun.intensity=2.93-wet*2.52;fill.intensity=1.55+wet*.91;
-  };
+    sky.position.copy(camera.position);
+    scene.environmentIntensity=.96-wet*.23;
+    sun.intensity=4.5-4.24*wet;fill.intensity=2.19+wet*.58;
+  }
+  return {update,sun};
 }
 
 export function road(scene,reflection,ground) {
