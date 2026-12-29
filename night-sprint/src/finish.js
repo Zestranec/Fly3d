@@ -1,9 +1,50 @@
 import * as T from 'three';
 import {basic,metal,box,beam,mesh,grid,texture,batch} from './geometry.js';
+import {random} from './random.js';
+
+// Two banks of air cannons along the finish straight. Each metallic strip
+// follows an independent drag curve driven by the same clock as the flag.
+function celebration(world){
+  const count=1400,next=random(3045),age={value:0};
+  const g=new T.InstancedBufferGeometry().copy(new T.PlaneGeometry(1,1));
+  g.instanceCount=count;
+  for(const name of ['seed','launch']){
+    const data=Float32Array.from({length:count*4},()=>next());
+    g.setAttribute(name,new T.InstancedBufferAttribute(data,4));
+  }
+  const stream=mesh(world,g,new T.ShaderMaterial({
+    side:T.DoubleSide,uniforms:{age},vertexShader:`
+      uniform float age;
+      attribute vec4 seed,launch;
+      varying vec3 foil;
+      void main(){
+        float side=seed.w>.5?1.:-1.;
+        float bank=floor(seed.x*3.);
+        float t=age-launch.x*.33-bank*.12;
+        if(t<0.){gl_Position=vec4(0.,0.,2.,1.);return;}
+        float drift=1.-exp(-1.85*t);
+        float spin=seed.y*18.+t*(7.+launch.y*13.);
+        vec3 p=vec3(-2.+bank*7.+drift*(seed.z*10.-3.)+t*.9,
+          1.06+(5.+launch.z*7.)*drift-t*3.86,70.+side*(9.-(4.+launch.w*11.)*drift));
+        p+=.22*vec3(sin(spin*.36),cos(spin*.44),cos(spin*.41))*drift;
+        vec2 q=position.xy*vec2(.068,.18)*(.6+seed.x);
+        q.x*=sin(spin);
+        p.xy+=mat2(cos(spin),sin(spin),-sin(spin),cos(spin))*q;
+        p.z+=position.x*.072*cos(spin);
+        foil=seed.z>.79?vec3(.85,.96,1.):seed.z>.47?vec3(.67,1.,.04):vec3(1.,.51,.045);
+        foil*=.48+2.35*pow(abs(sin(spin)),7.);
+        gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);
+      }`,
+    fragmentShader:'varying vec3 foil;void main(){gl_FragColor=vec4(foil,1.);}'
+  }));
+  stream.frustumCulled=false;
+  return t=>{age.value=t+.51;stream.visible=age.value>0&&age.value<4.2};
+}
 
 // The marshal waves the flag from the right-hand post. Each strip of cloth
 // trails the pole by a different amount. Sampling race time keeps replays in sync.
 export function finishPost(world) {
+  const salute=celebration(world);
   const post=new T.Group(),arm=new T.Group(),booth=new T.Group();
   post.position.set(.66,0,79.48);world.add(post);post.add(booth,arm);
   const orange=metal(0xff5609,.74,.03),white=basic(0xfafaf8),dark=metal(0x171f27),steel=metal(0xb9c0c6);
@@ -36,6 +77,7 @@ export function finishPost(world) {
   flag.frustumCulled=false;
   return (t,plan)=>{
     const remaining=plan?plan.cars[plan.order[0]].finish-t:Infinity;
+    salute(-remaining);
     post.visible=remaining<1.42;
     if(!post.visible)return;
     const phase=t*7.9;

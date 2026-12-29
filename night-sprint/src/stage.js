@@ -8,10 +8,11 @@ import {tyres} from './tyres.js';
 import {particles} from './particles.js';
 import {waterLoss} from './puddles.js';
 import {effects} from './effects.js';
-import {driver} from './driver.js';
+import {driver,seatedDriver} from './driver.js';
 import {makeCar} from './car.js';
 import {stadium,road} from './stadium.js';
 import {Director} from './camera.js';
+import {shot} from './shots.js';
 import {TRACKS} from './model.js';
 import {colors,gridCars} from './garage.js';
 
@@ -26,6 +27,8 @@ export function stage(canvas,surfaces,plants) {
   const director=new Director(), camera=director.camera;
   renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFSoftShadowMap;
   const air=atmosphere(),ground={...surfaces,...air,wheelPasses:{value:null}};
+  ground.axles={value:Array.from({length:3},()=>new T.Vector4())};
+  ground.stopPower={value:new T.Vector3()};
   const light=stadium(scene,world,ground,plants),flag=finishPost(world);
   if(!hdr){
     scene.environment=null;
@@ -36,15 +39,32 @@ export function stage(canvas,surfaces,plants) {
   const plumes=particles(scene,air,screen),glass=rainGlass(renderer);
   const fx=effects(scene),cache=[],expose=shutter(renderer,air,light.sun,hdr);
   const low=matchMedia('(pointer:coarse)').matches;
-  let motion,person,personKey,cars=[], lastSize='',quality=low?1.12:1.5;
-  function fit() {
-    const tag=innerWidth+' '+innerHeight+' '+quality;
+  const quality=low?1.12:1.5;
+  let motion,person,personKey,cars=[],lastSize='';
+  let seconds=0,frames=0,level=0,headroom=0;
+  function resolution(dt){
+    if(dt>0&&dt<.12){
+      seconds+=dt;frames++;
+      if(seconds>=1.15){
+        const fps=frames/seconds;
+        // Change once per sustained slowdown. Require a longer recovery
+        // so a brief straight doesn't make the buffers resize on every bend.
+        headroom=fps>58?headroom+1:0;
+        if(fps<54)level=Math.min(2,level+1);
+        else if(headroom>=5){level=Math.max(0,level-1);headroom=0}
+        seconds=frames=0;
+      }
+    }
+    return [1,.86,.75][level];
+  }
+  function fit(multiplier=1) {
+    const tag=innerWidth+' '+innerHeight+' '+multiplier+' '+devicePixelRatio;
     if(lastSize===tag)return;
     lastSize=tag;
-    const scale=Math.min(quality,devicePixelRatio,Math.sqrt(2350000/(innerWidth*innerHeight)));
+    const scale=multiplier*Math.min(quality,devicePixelRatio,Math.sqrt(2350000/(innerWidth*innerHeight)));
     renderer.setPixelRatio(scale);
     renderer.setSize(innerWidth,innerHeight,false);
-    reflection.setSize(Math.ceil(innerWidth*.51),Math.ceil(innerHeight*.51));
+    reflection.setSize(Math.ceil(innerWidth*.51*multiplier),Math.ceil(innerHeight*.51*multiplier));
     renderer.getDrawingBufferSize(screen);
   }
   function remove(group){
@@ -67,14 +87,22 @@ export function stage(canvas,surfaces,plants) {
     world.add(item.group);
     return item;
   }
-  function render(weather,t=0,order,plan,close,dt) {
-    fit();
+  function render(weather,t=0,order,plan,close,dt,filmShot) {
+    fit(filmShot?.still?1:resolution(dt));
     const wet=TRACKS[weather].wet;
     ground.wet.value=wet;
     evaporation.value=waterLoss(wet);
     poolTime.value=t;
     const p=order?.find(p=>p.i===director.anchor)??order?.[0];
-    light.update(camera,wet,p,dt);flag(t,plan);
+    for(const car of order){
+      // Keep detailed interiors for nearby cars. They are also excluded
+      // from the lower-resolution puddle pass.
+      const {crew,group}=cars[car.i];
+      crew.visible=camera.position.distanceToSquared(group.position)<36*36;
+      ground.axles.value[car.i].set(car.x,car.z,Math.cos(car.yaw),-Math.sin(car.yaw));
+      ground.stopPower.value.setComponent(car.i,car.brake?1:.13);
+    }
+    light.update(camera,wet,p,dt,t);flag(t,plan);
     if(wet>0) {
       base.visible=asphalt.visible=false;
       // One reflection pass for all pools. Match the plane to the local
@@ -101,9 +129,10 @@ export function stage(canvas,surfaces,plants) {
     }
     plumes.update(t);
     fx.update(t,order,plan);
-    const film=!close&&director.anchor===plan.config.pilot?glass.render(t,screen):null;
+    const film=!close&&director.anchor===plan.config.pilot &&
+      (!filmShot||['launch','chase','sprint'].includes(filmShot.style))?glass.render(t,screen):null;
     renderer.setRenderTarget(null);
-    expose(scene,camera,!close&&director.mode!==9?p:null,film);
+    expose(scene,camera,!close&&director.mode!==9?p:null,film,filmShot);
   }
   return {
     preview(car,weather,rect,angle,pilot,kit,focus,plate,tuning,zoom) {
@@ -116,6 +145,7 @@ export function stage(canvas,surfaces,plants) {
       }
       person.visible=!plate&&!tuning;person.userData.idle(performance.now()/1000);
       const current=model(0,{...car,color:colors[car.paint]});
+      if(current.crew)current.crew.visible=false;
       cache.forEach(m=>m.car.group.visible=m.car===current && !focus);
       if(current.group.parent!==bay.rig)bay.rig.add(current.group);
       current.move({x:-24,z:68.9,yaw:-.52,steer:-.089,s:0,pitch:0,roll:0,brake:false});
@@ -129,11 +159,21 @@ export function stage(canvas,surfaces,plants) {
       }
       fit();bay.render(camera);
     },
-    prepare(plan) {
+    prepare(plan,kits) {
+      seconds=frames=headroom=level=0;
       if(person)person.visible=false;
       const spec=gridCars(plan.config);
       cars=spec.map((c,i)=>model((i+3-plan.config.pilot)%3,c));
-      cars.forEach(car=>{world.add(car.group);car.group.visible=true});
+      cars.forEach((car,i)=>{
+        world.add(car.group);car.group.visible=true;
+        const key=JSON.stringify(kits[i]);
+        if(car.crewKey!==key){
+          if(car.crew)remove(car.crew);
+          car.crew=seatedDriver(kits[i],spec[i]);car.crewKey=key;
+          car.body.add(car.crew);
+        }
+        car.crew.visible=true;
+      });
       motion=tyres(plan,cars);
       const wakes=motion.wakes;
       ground.wheelPasses.value?.dispose();
@@ -147,11 +187,21 @@ export function stage(canvas,surfaces,plants) {
       fx.prepare(plan);
       plumes.prepare(motion,cars,plan);
     },
-    race(plan,order,t,dt,cut,close=false) {
-      for(const p of order)cars[p.i].move(p,motion.spin(p.i,t));
-      if(close)director.photo(plan,order);
+    race(plan,order,t,dt,cut,close=false,rig=null) {
+      for(const p of order){
+        cars[p.i].move(p,motion.spin(p.i,t));
+        cars[p.i].crew.userData.turn(p);
+      }
+      let filmShot=null;
+      if(rig){
+        filmShot=shot(camera,plan,order,t,rig);
+        filmShot.speed=rig.paused?0:rig.speed;
+        filmShot.still=rig.paused||rig.saving;
+        director.anchor=filmShot.id;director.mode=0;
+      }else if(close){director.anchor=plan.order[0];director.photo(plan,order)}
       else director.race(plan,order,t,dt,cut);
-      render(plan.config.weather,t,order,plan,close,cut?0:dt);
+      render(plan.config.weather,t,order,plan,close,cut?0:dt,filmShot);
+      if(rig)return filmShot;
       const car=cars[plan.config.pilot];
       const marker=new T.Vector3(0,1.85,0).add(car.group.position).project(camera);
       return {x:(1+marker.x)*.5*innerWidth,y:(1-marker.y)*.5*innerHeight};

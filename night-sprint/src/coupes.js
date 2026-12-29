@@ -74,6 +74,7 @@ function finish(car,paint){
   const alloy=metal(0xced1d6,.22,.85),steel=metal(0x838991,.42,.76);
   const window=metal(0x102134,.063,.34,{transparent:true,opacity:.58,depthWrite:false,envMapIntensity:1.55});
   const amber=metal(0xf69413,.26,.45),led=basic(0xfcffff),stop=basic(0xff1716);
+  led.color.setRGB(3.9,5.1,6.8);stop.color.setRGB(4.5,.025,.007);
   const lamps=metal(0xc8dfff,.104,.55,{transparent:true,opacity:.19,depthWrite:false});
   const red=metal(0x92020e,.18,.39);
   const tint=metal(0xb90a0e,.13,.51,{transparent:true,opacity:.38,depthWrite:false});

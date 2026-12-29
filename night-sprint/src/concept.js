@@ -16,7 +16,8 @@ export function assembleConcept(car,group,body,paint,wheels,stops,halo) {
   const window=metal(0x122334,.084,.33,{transparent:true,opacity:.63,depthWrite:false,envMapIntensity:1.26});
   const rubber=metal(0x15171b,.78,.05),spokes=metal([0x535960,0xd7d8db,0xdba459][car.rims],.255,.82);
   const materials=[graphite,window,dark,hide,dark,light,accent,hide,graphite,null,graphite,paint,
-    basic(0xff8011),red,basic(0xf8fdff),light,red,light,rubber,rubber,graphite,spokes];
+    basic(0xff8011),red,basic(new T.Color(3.9,5.1,6.8)),light,red,light,rubber,rubber,graphite,spokes];
+  red.color.setRGB(4.5,.025,.007);
   const mark=metal(0xffffff,.34,.14,{map:numberMark(car,{id:'GTX'}),alphaTest:.49,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2});
   const pad=new T.Group();
   for(const {id,m,g} of pieces){

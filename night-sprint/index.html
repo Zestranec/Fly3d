@@ -28,6 +28,7 @@
       <div id="drag" aria-label="Повернуть машину" role="slider" tabindex="0" aria-valuemin="0" aria-valuemax="360" aria-valuenow="0"></div>
       <button id="zoom" hidden>Крупнее</button>
       <div class="circuit"><svg id="route" viewBox="6 -10 510 408" fill="none"></svg><div><b>СЕВЕРНАЯ ПЕТЛЯ</b><small>Спринт <em>·</em> 1 круг <em>·</em> 22 сек</small></div></div>
+      <button id="showFilm" title="Бесплатный заезд со сменой камер"><i data-icon="film"></i>Кинозаезд</button>
       <div class="identity">
         <div><label id="identityTitle">Моя машина</label><h1><span id="number"></span> <b id="name"></b></h1></div>
         <button id="garage"><i data-icon="garage"></i>Гараж</button>
@@ -95,26 +96,58 @@
     <div id="lost" hidden><b>Прогноз не сбылся</b><button id="skip" class="cta">К итогу</button><button id="watch">Досмотреть</button></div>
     <button id="stopReplay" hidden>Закрыть повтор</button>
   </section>
+  <section id="theatre" aria-label="Кинозаезд" hidden>
+    <div id="orbitArea" aria-label="Тяните для вращения камеры"></div>
+    <div class="filmTop">
+      <div class="filmName"><i data-icon="film"></i><b id="filmName">Кинозаезд</b></div>
+      <button id="filmSound" class="round" aria-label="Включить звук"></button>
+      <button id="expandFilm" class="round" aria-label="На весь экран"><i data-icon="expand"></i></button>
+      <button id="exitFilm" class="round" aria-label="Закрыть кинозаезд"><i data-icon="close"></i></button>
+    </div>
+    <div class="deck">
+      <div class="filmTimeline">
+        <time id="filmTime">00,0</time>
+        <input type="range" min="0" max="22" value="0" step=".001" id="seekFilm" aria-label="Момент заезда">
+        <time>22,0</time>
+      </div>
+      <div class="filmRow">
+        <button id="playFilm" aria-label="Пауза"></button>
+        <button id="rateFilm" title="Скорость воспроизведения">1×</button>
+        <select id="shot" aria-label="Камера">
+          <option value="auto">Режиссёр</option><option value="chase">Погоня</option>
+          <option value="reverse">Спереди</option><option value="drone">Дрон</option>
+          <option value="orbit">Орбита</option>
+        </select>
+        <select id="filmDriver" aria-label="Пилот в кадре"></select>
+        <button id="saveFrame" aria-label="Сохранить кадр" title="Сохранить кадр"><i data-icon="camera"></i><span>Сохранить кадр</span></button>
+      </div>
+    </div>
+  </section>
   <section id="result" hidden>
+    <div class="champion"><label>Победитель заезда</label><h2 id="winnerName"></h2></div>
     <div class="panel summary">
       <label id="resultLabel"></label><h2 id="verdict"></h2>
       <p id="place"></p>
       <div id="ranking"></div>
       <div id="receipt"></div>
       <button id="again" class="cta">Новый заезд <i data-icon="arrow"></i></button>
-      <button id="replay"><i data-icon="replay"></i><span>Повтор гонки</span></button>
+      <div class="replays">
+        <button id="replay"><i data-icon="replay"></i><span>Повтор гонки</span></button>
+        <button id="filmReplay"><i data-icon="film"></i>Киноповтор</button>
+      </div>
     </div>
   </section>
   <dialog id="rules" class="panel">
     <button id="close" class="round" aria-label="Закрыть">×</button>
     <h2>Как играть</h2>
     <p>Старт с места после того, как погаснут пять красных огней. Один круг, три пилота. Выберите покрытие, прогноз и пилота для своей машины. Управлять ей во время гонки не нужно.</p>
+    <p><b>Кинозаезд</b> запускает отдельную гонку без ставки. Для съёмки прошедшей гонки выберите «Киноповтор» на экране итога. Потяните за ползунок, чтобы остановить время. Вращайте камеру пальцем или мышью, меняйте расстояние двумя пальцами или колёсиком. Кнопка с фотоаппаратом сохранит кадр без интерфейса.</p>
     <p><b>Победа</b> — ваш пилот финиширует первым.<br><b>В двойке</b> — первым или вторым. При сходе оба прогноза проигрывают.</p>
     <p>Гром резко стартует и поздно тормозит на сухой трассе. Комета надёжнее в дождь. Молния бережёт скорость для финальной атаки и лучше всех едет на подсыхающей трассе.</p>
     <p>В дождь колёса буксуют на разгоне, а при позднем торможении машину выносит наружу поворота. На подсыхающей трассе держаться матовой полосы безопаснее, чем уходить на блестящие мокрые края. Жёлтый значок на спидометре загорается при потере сцепления.</p>
     <p>Выбор пилота, трассы и настройки гаража бесплатны. Шанс учитывает риск схода. Выплата включает ставку. Рядом с выплатой указан чистый выигрыш. В случае проигрыша теряется только ставка.</p>
     <p>Стартовый баланс — 1 000 виртуальных кредитов. Пополнения и вывода нет. В бесплатном заезде и повторе баланс не меняется. Результат определяется при старте. Пропуск показа его не меняет.</p>
-    <small>Apex Sprint 1.10 &nbsp; / &nbsp; Three.js r170</small>
+    <small>Apex Sprint 2.0 &nbsp; / &nbsp; Three.js r170</small>
     <p><small>Деревья и кусты · Rob Tuytel и Rico Cilliers, <a href="https://polyhaven.com/models/nature" target="_blank" rel="noopener">Poly Haven</a> · CC0.</small></p>
     <p><small>Покрытия от Poly Haven · <a href="https://polyhaven.com/a/asphalt_04" target="_blank" rel="noopener">Asphalt 04</a> и <a href="https://polyhaven.com/a/leafy_grass" target="_blank" rel="noopener">Leafy Grass</a> · CC0.</small></p>
     <p><small>Модели гонщиков, лиц и шлема от <a href="https://mint.gg/free-3d-models" target="_blank" rel="noopener">Mint</a> · CC0. Для игры изменены геометрия, материалы и оформление экипировки.</small></p>

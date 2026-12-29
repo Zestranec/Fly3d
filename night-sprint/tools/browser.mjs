@@ -107,6 +107,31 @@ for(const [name,engine,settings] of tests) {
       assert.equal(recovered,1);
     }
     await shot('start');await fit();
+    const balance=await page.textContent('#balance');
+    await click('#showFilm');await visible('#theatre');
+    await page.locator('#seekFilm').evaluate(e=>{
+      e.value=8.375;e.dispatchEvent(new Event('input'));
+    });
+    assert.equal(await page.textContent('#filmTime'),'08,4');
+    await page.selectOption('#filmDriver','2');
+    await page.selectOption('#shot','drone');
+    await click('#rateFilm');assert.equal(await page.textContent('#rateFilm'),'0,5×');
+    await page.mouse.move(158,225);await page.mouse.down();
+    await page.mouse.move(232,250,{steps:4});await page.mouse.up();
+    assert.equal(await page.inputValue('#shot'),'orbit');
+    assert.ok(await page.locator('.deck').evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+    await shot('cinema');
+    if(name==='desktop'){
+      const saved=page.waitForEvent('download');
+      await click('#saveFrame');
+      const file=await saved;
+      assert.match(file.suggestedFilename(),/^Apex-Sprint-dry-8375\.jpg$/);
+      let bytes=0;
+      for await(const chunk of await file.createReadStream())bytes+=chunk.length;
+      assert.ok(bytes>50000,'empty frame');
+    }
+    await click('#exitFilm');await visible('#setup');
+    assert.equal(await page.textContent('#balance'),balance);
     if(name==='desktop'){
       await page.setViewportSize({width:375,height:667});
       await page.waitForTimeout(300);await shot('compact');await fit();
@@ -258,6 +283,11 @@ for(const [name,engine,settings] of tests) {
     await visible('#result');await shot('win');
     assert.equal((await wallet()).balance,101280);
     assert.equal((await wallet()).serial,1);
+    const settled=await wallet();
+    await click('#filmReplay');await visible('#theatre');await click('#playFilm');
+    await page.selectOption('#shot','reverse');
+    await click('#exitFilm');await visible('#result');
+    assert.deepEqual(await wallet(),settled);
     await click('#replay');await visible('#stopReplay');await click('#stopReplay');
     assert.equal((await wallet()).balance,101280);
     await open('?debug&case=photo&speed=5');

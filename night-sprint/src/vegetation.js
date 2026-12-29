@@ -307,8 +307,8 @@ export function foliageBudget(coarse){
     if(dt>0&&dt<.12){
       elapsed+=dt;frames++;
       if(elapsed>=1.2){
-        if(frames/elapsed<48)target=Math.max(.48,target-.18);
-        else if(frames/elapsed>57)target=Math.min(full,target+.06);
+        if(frames/elapsed<55)target=Math.max(.48,target-.18);
+        else if(frames/elapsed>59)target=Math.min(full,target+.06);
         elapsed=frames=0;
       }
       scale+=Math.max(-.14*dt,Math.min(.08*dt,target-scale));

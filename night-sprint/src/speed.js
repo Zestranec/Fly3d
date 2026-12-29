@@ -95,6 +95,8 @@ const finish=clouds+viewRay+/* glsl */`
   #include <tonemapping_pars_fragment>
   uniform sampler2D frame,shafts,bloom;
   uniform vec2 flow;
+  uniform float focus;
+  uniform vec3 disc;
   ${lensRefraction}
   // Respect depth discontinuities at cars, trees and railings when
   // reconstructing the lower resolution light buffer.
@@ -119,7 +121,20 @@ const finish=clouds+viewRay+/* glsl */`
     vec2 pos=v-.5;
     float edge=smoothstep(.22,.62,length(pos));
     vec3 c=texture2D(frame,v).rgb;
-    if(edge>0.&&dot(flow,flow)>.0001){
+    if(focus>0.&&d>focus+3.){
+      // Distant highlights expand into small discs. Keep nearby cars
+      // out of the blur kernel to avoid dark rims on their silhouettes.
+      vec2 texel=1./vec2(textureSize(frame,0));
+      float blur=smoothstep(focus+3.,focus+29.,d)*.0042/texel.y;
+      float weights=1.;
+      for(int i=0;i<8;i++){
+        float a=float(i)*2.39996;
+        vec2 uv=v+vec2(cos(a),sin(a))*texel*blur*sqrt((float(i)+1.)*.125);
+        float k=step(focus+2.,distanceAt(uv,ray));
+        c+=texture2D(frame,uv).rgb*k;weights+=k;
+      }
+      c/=weights;
+    }else if(edge>0.&&dot(flow,flow)>.0001){
       vec2 stepUV=(pos*flow.y+vec2(flow.x,0.))*edge*.011;
       for(int i=1;i<=5;i++)c+=texture2D(frame,v+stepUV*float(i)).rgb;
       c/=6.;
@@ -138,6 +153,24 @@ const finish=clouds+viewRay+/* glsl */`
     vec3 rays=vec3(1.,.59,.248)*fog.y*(.36+.64*fraction)*(.095+2.25*sun)*(1.-.94*wet);
     c+=rays*(1.-.21*sky);
     c+=texture2D(bloom,v).rgb*.186;
+    if(disc.z>0.&&wet<.95){
+      vec2 size=vec2(textureSize(frame,0));
+      vec2 ratio=vec2(size.x/size.y,1.);
+      vec2 delta=(v-disc.xy)*ratio;
+      float visible=0.;
+      for(int i=-2;i<=2;i++){
+        vec2 uv=disc.xy+float(i)*vec2(.004,.0015)/ratio;
+        visible+=.2*step(500.,distanceAt(uv,rayAt(uv)));
+      }
+      float strength=visible*disc.z*(1.-wet)*(.28+.72*cloudSun(eye,wet));
+      float streak=exp(-abs(delta.y)*280.-abs(delta.x)*6.);
+      vec2 axis=(disc.xy-.5)*ratio;
+      float ghost=length(delta+1.62*axis);
+      float fringe=length(delta+2.14*axis);
+      c+=strength*(vec3(1.,.51,.19)*(.32*streak+.042*exp(-16.*length(delta+1.28*axis)))
+        +vec3(.11,.72,.74)*.031*(1.-smoothstep(.043,.058,ghost))
+        +vec3(.93,.31,.17)*.019*exp(-180.*abs(fringe-.105)));
+    }
     if(onGlass)c=refractScene(c,v);
     float luma=dot(c,vec3(.2126,.7152,.0722));
     float warmth=smoothstep(.09,.83,luma);
@@ -172,18 +205,19 @@ export function shutter(renderer,air,sun,hdr){
   const bright=pass(extract,{frame,pixel:{value:pixel}});
   const across=pass(blur,{source:{value:glow.texture},stepUV:{value:new T.Vector2()}});
   const down=pass(blur,{source:{value:temp.texture},stepUV:{value:new T.Vector2()}});
-  const lens=pass(finish,{...world,frame,flow:{value:flow},shafts:{value:volume.texture},
+  const disc=new T.Vector3();
+  const lens=pass(finish,{...world,frame,flow:{value:flow},focus:{value:0},disc:{value:disc},shafts:{value:volume.texture},
     film:{value:null},onGlass:{value:false},bloom:{value:glow.texture},toneMappingExposure:{value:.845}});
   const post=new T.Scene(),eye=new T.OrthographicCamera(-1,1,1,-1,0,1);
   const quad=new T.Mesh(new T.PlaneGeometry(2,2),lens);post.add(quad);
   function draw(material,out){
     quad.material=material;renderer.setRenderTarget(out);renderer.render(post,eye);
   }
-  return (scene,camera,car,film)=>{
+  return (scene,camera,car,film,shot)=>{
     lens.uniforms.onGlass.value=Boolean(film);lens.uniforms.film.value=film;
     renderer.getDrawingBufferSize(size);
     target.setSize(size.x,size.y);
-    const divisor=coarse?4:3;
+    const divisor=coarse||air.wet.value>.95?4:3;
     volume.setSize(Math.ceil(size.x/divisor),Math.ceil(size.y/divisor));
     glow.setSize(Math.ceil(size.x/4),Math.ceil(size.y/4));
     temp.setSize(glow.width,glow.height);
@@ -191,13 +225,18 @@ export function shutter(renderer,air,sun,hdr){
     across.uniforms.stepUV.value.set(1.52/glow.width,0);
     down.uniforms.stepUV.value.set(0,1.52/glow.height);
     flow.set(0,0);
+    lens.uniforms.focus.value=shot&&shot.focus<12?shot.focus:0;
+    camera.updateMatrixWorld();
     if(car&&!reduced.matches&&car.speed>18){
       forward.set(Math.cos(car.yaw),0,-Math.sin(car.yaw));
       right.setFromMatrixColumn(camera.matrixWorld,0);
       flow.set(-.6*right.dot(forward),camera.getWorldDirection(right).dot(forward));
-      flow.multiplyScalar(clamp((car.speed-18)/42));
+      flow.multiplyScalar(clamp((car.speed-18)/42)*(shot?.speed??1));
     }
     renderer.setRenderTarget(target);renderer.render(scene,camera);
+    disc.copy(air.sunDirection.value).multiplyScalar(300).add(camera.position).project(camera);
+    disc.z=disc.z>1||reduced.matches?0:clamp((1-Math.max(Math.abs(disc.x),Math.abs(disc.y)))*8);
+    disc.x=.5+.5*disc.x;disc.y=.5+.5*disc.y;
     shadow.value=sun.shadow.map.texture;
     inverse.copy(camera.matrixWorld).setPosition(0,0,0).multiply(camera.projectionMatrixInverse);
     origin.copy(camera.position);clip.set(camera.near,camera.far);

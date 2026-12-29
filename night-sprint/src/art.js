@@ -1,4 +1,10 @@
 const paths={
+  film:'<path d="M3 9h18v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zm0 0L2 5l18-3 1 4zM7 4.5l3 3m3-4 3 3"/><path d="M10 12v6l5-3z" fill="currentColor" stroke="none"/>',
+  camera:'<path d="M3 6h4l2-3h6l2 3h4a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1z"/><circle cx="12" cy="13" r="4.3"/>',
+  play:'<path d="M6 3.8 20 12 6 20z" fill="currentColor"/>',
+  pause:'<path d="M8 5v14m8-14v14" stroke-width="4"/>',
+  close:'<path d="m6 6 12 12M6 18 18 6"/>',
+  expand:'<path d="M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6"/>',
   dry:'<circle cx="12" cy="12" r="4.3"/><path d="M12 1v3m0 16v3M1 12h3m16 0h3M4 4l2 2m12 12 2 2M4 20l2-2M18 6l2-2"/>',
   rain:'<path d="M6 15a4.5 4.5 0 0 1-.2-9A6.2 6.2 0 0 1 17.5 7a4 4 0 0 1 .5 8M9 13l-2 5m7-5-3 8m6-4-1.6 4"/>',
   drying:'<path d="M10 19a4 4 0 0 1-.5-8 5 5 0 0 1 9-.1 4.2 4.2 0 0 1 .4 8.1ZM4.5 13A5 5 0 0 1 13 7M8 2v1M3 4l1 1m-3 5h1m11-6 1-1"/>',
